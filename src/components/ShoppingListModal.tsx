@@ -1,34 +1,45 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { useShoppingList } from '@/hooks/useShoppingList';
-import { weekLabel } from '@/lib/dates';
-import { countItems, formatQuantity, listCheckKey, shoppingListText, UNITS, type ListExtra, type NeedGroup } from '@/lib/shopping';
+import { weekdayName, weekLabel } from '@/lib/dates';
+import { formatQuantity, shoppingListText, UNITS, type IngredientUse, type ListExtra, type ShoppingItem } from '@/lib/shopping';
 import { extraSchema, parseQuantity } from '@/lib/validation';
+import { BottomSheetModal } from './BottomSheetModal';
 import { ModalScreen } from './ModalScreen';
-import { NeedsList } from './NeedsList';
-import { colors, spacing } from './theme';
+import { KindIcon } from './RecipeKind';
+import { colors, fonts, spacing } from './theme';
 import { Button, Checkbox, ChipSelect, FieldError, IconButton, Input, styles } from './ui';
 
 type Props = {
   visible: boolean;
   onClose: () => void;
   weekStart: string;
-  /** Ingredientes do plano da semana, por receita/preparo. */
-  groups: NeedGroup[];
+  /** Ingredientes do plano da semana, cada um uma vez. */
+  items: ShoppingItem[];
 };
 
-/** Lista de compras da semana em tela cheia: riscar o que já tem (ou já pegou) e adicionar itens avulsos. */
-export function ShoppingListModal({ visible, onClose, weekStart, groups }: Props) {
+/**
+ * Lista de compras da semana em tela cheia: só os ingredientes (sem quantidade), para riscar o que
+ * já tem (ou já pegou). Tocar num ingrediente mostra onde ele é usado. Também tem itens avulsos.
+ */
+export function ShoppingListModal({ visible, onClose, weekStart, items }: Props) {
   const { list, setChecked, addExtra, toggleExtra, removeExtra, reset } = useShoppingList(weekStart);
   const checked = useMemo(() => new Set(list.checked), [list.checked]);
-  const isChecked = (g: NeedGroup, i: NeedGroup['items'][number]) => checked.has(listCheckKey(g, i));
+  const isChecked = (i: ShoppingItem) => checked.has(i.ingredientId);
+  const toggle = (i: ShoppingItem) => setChecked([i.ingredientId], !isChecked(i));
 
-  const total = countItems(groups) + list.extras.length;
-  const done = groups.reduce((n, g) => n + g.items.filter((i) => isChecked(g, i)).length, 0) + list.extras.filter((e) => e.checked).length;
+  // Detalhe "onde é usado". O id continua guardado ao fechar, para a animação de saída ter conteúdo.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const detail = items.find((i) => i.ingredientId === detailId) ?? null;
+
+  const total = items.length + list.extras.length;
+  const done = items.filter(isChecked).length + list.extras.filter((e) => e.checked).length;
 
   const title = `Lista de compras — semana de ${weekLabel(weekStart)}`;
-  const shareText = shoppingListText(title, groups, list);
+  const shareText = shoppingListText(title, items, list);
   const share = () => Share.share({ message: shareText }).catch(() => undefined);
 
   return (
@@ -45,13 +56,25 @@ export function ShoppingListModal({ visible, onClose, weekStart, groups }: Props
       }
     >
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-        <Text style={styles.muted}>Risque o que você já tem em casa ou já pegou no mercado. Já tem um preparo pronto? Toque em “Riscar tudo” nele.</Text>
-        <NeedsList
-          groups={groups}
-          isChecked={isChecked}
-          onToggle={(g, i) => setChecked([listCheckKey(g, i)], !isChecked(g, i))}
-          onToggleGroup={(g, value) => setChecked(g.items.map((i) => listCheckKey(g, i)), value)}
-        />
+        <Text style={styles.muted}>Risque o que você já tem em casa ou já pegou no mercado. Toque num ingrediente para ver em quais receitas ele é usado.</Text>
+        {items.length > 0 && (
+          <View style={[styles.card, { padding: 0 }]}>
+            {items.map((item, idx) => (
+              <View key={item.ingredientId}>
+                {idx > 0 && <View style={styles.separator} />}
+                <ItemRow
+                  item={item}
+                  checked={isChecked(item)}
+                  onToggle={() => toggle(item)}
+                  onOpen={() => {
+                    setDetailId(item.ingredientId);
+                    setDetailOpen(true);
+                  }}
+                />
+              </View>
+            ))}
+          </View>
+        )}
 
         <Text style={[styles.label, { marginTop: spacing.sm }]}>Outros itens</Text>
         {list.extras.length > 0 && (
@@ -68,7 +91,112 @@ export function ShoppingListModal({ visible, onClose, weekStart, groups }: Props
 
         {(done > 0 || list.extras.length > 0) && <ResetButton onReset={reset} />}
       </ScrollView>
+
+      <UsesSheet
+        item={detail}
+        open={detailOpen}
+        checked={!!detail && isChecked(detail)}
+        onToggle={() => detail && toggle(detail)}
+        onClose={() => setDetailOpen(false)}
+      />
     </ModalScreen>
+  );
+}
+
+/** Ingrediente da lista: o quadrado risca; o resto da linha abre onde ele é usado. */
+function ItemRow({ item, checked, onToggle, onOpen }: { item: ShoppingItem; checked: boolean; onToggle: () => void; onOpen: () => void }) {
+  return (
+    <View style={[styles.row, { gap: 0 }]}>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        accessibilityLabel={`Riscar ${item.name}`}
+        style={({ pressed }) => [local.check, pressed && { backgroundColor: colors.primaryLight }]}
+      >
+        <Checkbox checked={checked} />
+      </Pressable>
+      <Pressable
+        onPress={onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name}. Ver onde é usado`}
+        style={({ pressed }) => [styles.row, local.name, pressed && { backgroundColor: colors.primaryLight }]}
+      >
+        <Text style={[styles.body, { flex: 1 }, checked && { textDecorationLine: 'line-through', color: colors.muted }]}>{item.name}</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** "qua, sex" */
+const dayList = (dates: string[]) => dates.map((d) => weekdayName(d).slice(0, 3).toLowerCase()).join(', ');
+
+/** "Preparo usado em Lasanha · sex" */
+function usageCaption(u: IngredientUse): string {
+  const parts: string[] = [];
+  if (u.partOf.length) parts.push(`${u.planned ? 'Também usado em' : 'Preparo usado em'} ${u.partOf.join(', ')}`);
+  if (u.dates.length) parts.push(dayList(u.dates));
+  return parts.join(' · ');
+}
+
+/** Onde o ingrediente é usado na semana: receitas e preparos, e em que dias. Sem quantidade. */
+function UsesSheet({
+  item,
+  open,
+  checked,
+  onToggle,
+  onClose,
+}: {
+  item: ShoppingItem | null;
+  open: boolean;
+  checked: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <BottomSheetModal
+      visible={open && !!item}
+      onClose={onClose}
+      footer={
+        item ? (
+          <Button
+            title={checked ? 'Desmarcar' : 'Riscar da lista'}
+            icon={checked ? 'arrow-undo-outline' : 'checkmark'}
+            variant={checked ? 'secondary' : 'primary'}
+            onPress={() => {
+              onToggle();
+              onClose();
+            }}
+          />
+        ) : undefined
+      }
+    >
+      {item && (
+        <>
+          <View style={local.sheetHeader}>
+            <Text style={[local.sheetTitle, checked && { color: colors.muted, textDecorationLine: 'line-through' }]}>{item.name}</Text>
+            <Text style={styles.muted}>Aparece em</Text>
+          </View>
+          <View style={{ gap: spacing.md }}>
+            {item.uses.map((u) => {
+              const caption = usageCaption(u);
+              return (
+                <View key={u.recipeId} style={[styles.row, { gap: spacing.md }]}>
+                  <KindIcon kind={u.kind ?? (u.planned ? 'RECIPE' : 'PREP')} size={36} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.body, { fontWeight: '600' }]} numberOfLines={2}>
+                      {u.name}
+                    </Text>
+                    {caption ? <Text style={styles.muted}>{caption}</Text> : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
+    </BottomSheetModal>
   );
 }
 
@@ -149,3 +277,10 @@ function ExtraForm({ onAdd }: { onAdd: (name: string, quantity: number | null, u
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  check: { alignSelf: 'stretch', justifyContent: 'center', paddingLeft: spacing.md, paddingRight: spacing.sm, paddingVertical: spacing.md },
+  name: { flex: 1, paddingVertical: spacing.md, paddingRight: spacing.md },
+  sheetHeader: { gap: 2, paddingBottom: spacing.lg },
+  sheetTitle: { fontFamily: fonts.serifSemiBold, fontSize: 22, color: colors.text },
+});

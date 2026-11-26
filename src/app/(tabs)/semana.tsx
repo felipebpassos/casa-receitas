@@ -8,7 +8,7 @@ import { Button, Chip, IconButton, styles } from '@/components/ui';
 import { WeekNavigator } from '@/components/WeekNavigator';
 import { useData } from '@/context/DataProvider';
 import { addDays, formatShort, today, weekDays, weekStartOf, weekdayName } from '@/lib/dates';
-import { computeGroups } from '@/lib/shopping';
+import { shoppingItems } from '@/lib/shopping';
 
 export default function WeekScreen() {
   const data = useData();
@@ -18,7 +18,7 @@ export default function WeekScreen() {
 
   const weekEnd = addDays(weekStart, 6);
   const plans = useMemo(() => data.mealPlans.filter((p) => p.date >= weekStart && p.date <= weekEnd), [data.mealPlans, weekStart, weekEnd]);
-  const groups = useMemo(() => computeGroups(plans.map((p) => p.recipeId), data.needsContext), [plans, data.needsContext]);
+  const items = useMemo(() => shoppingItems(plans.map((p) => ({ recipeId: p.recipeId, date: p.date })), data.needsContext), [plans, data.needsContext]);
 
   return (
     <View style={styles.screen}>
@@ -59,8 +59,8 @@ export default function WeekScreen() {
           })}
         </View>
 
-        <Button title="Gerar lista de compras" icon="cart-outline" onPress={() => setListOpen(true)} disabled={groups.length === 0} />
-        {groups.length === 0 && (
+        <Button title="Gerar lista de compras" icon="cart-outline" onPress={() => setListOpen(true)} disabled={items.length === 0} />
+        {items.length === 0 && (
           <Text style={[styles.muted, { textAlign: 'center' }]}>Adicione receitas aos dias para gerar a lista de compras.</Text>
         )}
       </ScrollView>
@@ -76,7 +76,7 @@ export default function WeekScreen() {
         }}
       />
 
-      <ShoppingListModal visible={listOpen} onClose={() => setListOpen(false)} weekStart={weekStart} groups={groups} />
+      <ShoppingListModal visible={listOpen} onClose={() => setListOpen(false)} weekStart={weekStart} items={items} />
     </View>
   );
 }

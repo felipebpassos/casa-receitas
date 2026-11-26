@@ -85,7 +85,7 @@ export function ItemPicker({
         <SearchBar value={query} onChangeText={setQuery} placeholder={tab === 'ingredients' ? 'Buscar ingrediente...' : 'Buscar preparo...'} />
         {tab === 'preps' && (
           <Text style={styles.muted}>
-            Use um preparo seu como parte desta receita (ex.: molho de tomate na lasanha). Na lista de compras, ele aparece como um grupo separado.
+            Use um preparo seu como parte desta receita (ex.: molho de tomate na lasanha). Na lista de compras, os ingredientes dele entram junto com os da receita.
           </Text>
         )}
         {tab === 'ingredients' && suggesting && (

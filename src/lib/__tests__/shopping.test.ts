@@ -3,17 +3,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   allowedSubRecipes,
-  computeGroups,
-  countItems,
   formatQuantity,
   inferKind,
-  listCheckKey,
   normalizeSearch,
   pruneWeeks,
+  shoppingItems,
   shoppingListText,
-  type NeedGroup,
   type NeedsContext,
   type RecipeLike,
+  type ShoppingItem,
 } from '../shopping.ts';
 
 const ing = (ingredientId: string, quantity: number | null, unit: string | null) => ({ ingredientId, subRecipeId: null, quantity, unit });
@@ -22,16 +20,19 @@ const sub = (subRecipeId: string) => ({ ingredientId: null, subRecipeId, quantit
 const molho: RecipeLike = {
   id: 'molho',
   name: 'Molho bolonhesa',
+  kind: 'PREP',
   items: [ing('carne', 500, 'g'), ing('tomate', 4, 'unidade'), ing('cebola', 1, 'unidade')],
 };
 const lasanha: RecipeLike = {
   id: 'lasanha',
   name: 'Lasanha',
+  kind: 'RECIPE',
   items: [ing('massa', 1, 'pacote'), ing('mussarela', 300, 'g'), sub('molho')],
 };
 const macarrao: RecipeLike = {
   id: 'macarrao',
   name: 'Macarrão à bolonhesa',
+  kind: 'RECIPE',
   items: [ing('macarrao', 500, 'g'), sub('molho'), ing('mussarela', 200, 'g')],
 };
 
@@ -44,6 +45,8 @@ const NAMES: Record<string, string> = {
   macarrao: 'Macarrão',
   arroz: 'Arroz',
   bife: 'Bife',
+  oleo: 'Óleo',
+  ovo: 'Ovo',
 };
 
 function ctx(recipes: RecipeLike[]): NeedsContext {
@@ -54,31 +57,106 @@ function ctx(recipes: RecipeLike[]): NeedsContext {
 }
 
 const all = [molho, lasanha, macarrao];
-const group = (groups: NeedGroup[], id: string) => groups.find((g) => g.recipeId === id)!;
-const qty = (g: NeedGroup, ingredientId: string) => g.items.find((i) => i.ingredientId === ingredientId)?.quantity;
+const item = (items: ShoppingItem[], ingredientId: string) => items.find((i) => i.ingredientId === ingredientId)!;
+const SEG = '2026-11-23';
+const QUA = '2026-11-25';
+const SEX = '2026-11-27';
 
-test('cada preparo é um grupo: o mesmo ingrediente não é somado entre grupos', () => {
-  const arroz: RecipeLike = { id: 'arroz', name: 'Arroz', items: [ing('arroz', 200, 'g'), ing('cebola', 1, 'unidade')] };
-  const bife: RecipeLike = { id: 'bife', name: 'Bife acebolado', items: [ing('bife', 500, 'g'), ing('cebola', 1, 'unidade'), sub('arroz')] };
-  const groups = computeGroups(['bife'], ctx([arroz, bife]));
-  assert.deepEqual(groups.map((g) => g.recipeId), ['bife', 'arroz']);
-  assert.equal(qty(group(groups, 'bife'), 'cebola'), 1);
-  assert.equal(qty(group(groups, 'arroz'), 'cebola'), 1);
-  assert.equal(group(groups, 'arroz').isSub, true);
-  assert.deepEqual(group(groups, 'arroz').usedBy, ['Bife acebolado']);
-  assert.equal(group(groups, 'bife').isSub, false);
+test('cada ingrediente aparece uma vez, com a receita e o preparo que o usam', () => {
+  const arroz: RecipeLike = { id: 'arroz', name: 'Arroz', kind: 'PREP', items: [ing('arroz', 200, 'g'), ing('cebola', 1, 'unidade')] };
+  const bife: RecipeLike = { id: 'bife', name: 'Bife acebolado', kind: 'RECIPE', items: [ing('bife', 500, 'g'), ing('cebola', 1, 'unidade'), sub('arroz')] };
+  const items = shoppingItems([{ recipeId: 'bife', date: QUA }], ctx([arroz, bife]));
+  assert.deepEqual(items.map((i) => i.name), ['Arroz', 'Bife', 'Cebola']);
+  assert.deepEqual(item(items, 'cebola').uses, [
+    { recipeId: 'bife', name: 'Bife acebolado', kind: 'RECIPE', planned: true, partOf: [], dates: [QUA] },
+    { recipeId: 'arroz', name: 'Arroz', kind: 'PREP', planned: false, partOf: ['Bife acebolado'], dates: [QUA] },
+  ]);
 });
 
-test('subpreparo usado por duas receitas: um grupo só, contado uma vez por uso', () => {
-  const groups = computeGroups(['lasanha', 'macarrao'], ctx(all));
-  assert.deepEqual(groups.map((g) => g.recipeId), ['lasanha', 'molho', 'macarrao']);
-  const m = group(groups, 'molho');
-  assert.equal(qty(m, 'carne'), 1000);
-  assert.deepEqual(m.usedBy, ['Lasanha', 'Macarrão à bolonhesa']);
-  // mussarela fica separada em cada receita
-  assert.equal(qty(group(groups, 'lasanha'), 'mussarela'), 300);
-  assert.equal(qty(group(groups, 'macarrao'), 'mussarela'), 200);
-  assert.equal(formatQuantity(1000, 'g'), '1 kg');
+test('preparo usado por duas receitas: um uso só, com as duas receitas e os dois dias', () => {
+  const items = shoppingItems(
+    [
+      { recipeId: 'macarrao', date: SEX },
+      { recipeId: 'lasanha', date: QUA },
+    ],
+    ctx(all),
+  );
+  const [carne, ...rest] = item(items, 'carne').uses;
+  assert.equal(rest.length, 0);
+  assert.deepEqual(carne.partOf, ['Macarrão à bolonhesa', 'Lasanha']);
+  assert.deepEqual(carne.dates, [QUA, SEX]);
+  // Mussarela vai nas duas receitas: dois usos, pela ordem dos dias.
+  assert.deepEqual(item(items, 'mussarela').uses.map((u) => u.recipeId), ['lasanha', 'macarrao']);
+});
+
+test('receita planejada duas vezes: um uso, com os dois dias', () => {
+  const items = shoppingItems(
+    [
+      { recipeId: 'lasanha', date: SEX },
+      { recipeId: 'lasanha', date: SEG },
+    ],
+    ctx(all),
+  );
+  assert.deepEqual(item(items, 'massa').uses.map((u) => u.dates), [[SEG, SEX]]);
+  assert.deepEqual(item(items, 'tomate').uses.map((u) => u.dates), [[SEG, SEX]]);
+});
+
+test('preparo planejado direto e também usado numa receita', () => {
+  const items = shoppingItems(
+    [
+      { recipeId: 'molho', date: SEG },
+      { recipeId: 'lasanha', date: QUA },
+    ],
+    ctx(all),
+  );
+  const [use, ...rest] = item(items, 'carne').uses;
+  assert.equal(rest.length, 0);
+  assert.equal(use.planned, true);
+  assert.deepEqual(use.partOf, ['Lasanha']);
+  assert.deepEqual(use.dates, [SEG, QUA]);
+});
+
+test('ordem alfabética em português, sem quantidade; ingrediente repetido na receita conta uma vez', () => {
+  const r: RecipeLike = {
+    id: 'r',
+    name: 'R',
+    items: [ing('tomate', 1, 'unidade'), ing('ovo', 2, 'unidade'), ing('carne', 1, 'kg'), ing('oleo', null, 'a gosto'), ing('carne', 1, 'pacote')],
+  };
+  const items = shoppingItems([{ recipeId: 'r', date: null }], ctx([r]));
+  assert.deepEqual(items.map((i) => i.name), ['Carne moída', 'Óleo', 'Ovo', 'Tomate']);
+  assert.deepEqual(item(items, 'carne'), {
+    ingredientId: 'carne',
+    name: 'Carne moída',
+    uses: [{ recipeId: 'r', name: 'R', kind: null, planned: true, partOf: [], dates: [] }],
+  });
+});
+
+test('receita só com preparo não gera item vazio; ciclo e receita apagada não travam', () => {
+  const combo: RecipeLike = { id: 'combo', name: 'Combo', items: [sub('molho')] };
+  const comboItems = shoppingItems([{ recipeId: 'combo', date: null }], ctx([...all, combo]));
+  assert.deepEqual(comboItems.map((i) => i.ingredientId), ['carne', 'cebola', 'tomate']);
+  assert.deepEqual(item(comboItems, 'carne').uses[0].partOf, ['Combo']);
+
+  const a: RecipeLike = { id: 'a', name: 'A', items: [ing('carne', 1, 'g'), sub('b')] };
+  const b: RecipeLike = { id: 'b', name: 'B', items: [ing('tomate', 1, 'unidade'), sub('a')] };
+  assert.deepEqual(shoppingItems([{ recipeId: 'a', date: null }], ctx([a, b])).map((i) => i.ingredientId), ['carne', 'tomate']);
+
+  assert.deepEqual(shoppingItems([{ recipeId: 'sumiu', date: null }], ctx(all)), []);
+});
+
+test('texto para compartilhar: só os ingredientes não riscados, sem quantidade, e os avulsos', () => {
+  const items = shoppingItems([{ recipeId: 'lasanha', date: null }], ctx(all));
+  const text = shoppingListText('Lista', items, {
+    // Risco no formato antigo (receita|ingrediente|unidade) não vale mais.
+    checked: ['mussarela', 'carne', 'lasanha|massa|pacote'],
+    extras: [
+      { id: 'e1', name: 'Detergente', quantity: 2, unit: 'unidade', checked: false },
+      { id: 'e2', name: 'Esponja', quantity: null, unit: null, checked: true },
+    ],
+  });
+  assert.equal(text, 'Lista\n\n• Cebola\n• Massa de lasanha\n• Tomate\n\nOutros itens\n• Detergente 2 unidades');
+  assert.equal(shoppingListText('Lista', items, { checked: items.map((i) => i.ingredientId), extras: [] }), '');
+  assert.equal(shoppingListText('Lista', [], { checked: [], extras: [] }), '');
 });
 
 test('normalizeSearch ignora acentos, maiúsculas, hífens e espaços repetidos', () => {
@@ -96,68 +174,14 @@ test('formatQuantity mostra 0,5 e 0,25 como fração', () => {
   assert.equal(formatQuantity(0.75, 'unidade'), '0,75 unidade');
 });
 
-test('formatQuantity flexiona a unidade no plural a partir de 2', () => {
+test('formatQuantity flexiona a unidade no plural a partir de 2 e mostra kg e l', () => {
   assert.equal(formatQuantity(1, 'dente'), '1 dente');
   assert.equal(formatQuantity(2, 'dente'), '2 dentes');
   assert.equal(formatQuantity(3, 'colher (sopa)'), '3 colheres (sopa)');
   assert.equal(formatQuantity(2.5, 'xícara'), '2,5 xícaras');
   assert.equal(formatQuantity(500, 'g'), '500 g');
+  assert.equal(formatQuantity(1000, 'g'), '1 kg');
   assert.equal(formatQuantity(2000, 'ml'), '2 l');
-});
-
-test('mesma receita planejada duas vezes conta duas vezes', () => {
-  const groups = computeGroups(['lasanha', 'lasanha'], ctx(all));
-  assert.equal(qty(group(groups, 'lasanha'), 'massa'), 2);
-  assert.equal(qty(group(groups, 'molho'), 'tomate'), 8);
-});
-
-test('receita planejada que também é subpreparo não é marcada como subpreparo', () => {
-  const groups = computeGroups(['molho', 'lasanha'], ctx(all));
-  const m = group(groups, 'molho');
-  assert.equal(m.isSub, false);
-  assert.equal(qty(m, 'carne'), 1000);
-  assert.deepEqual(m.usedBy, ['Lasanha']);
-});
-
-test('não soma unidades incompatíveis; converte kg→g', () => {
-  const r: RecipeLike = { id: 'r', name: 'R', items: [ing('carne', 1, 'kg'), ing('carne', 200, 'g'), ing('carne', 1, 'pacote')] };
-  const [g] = computeGroups(['r'], ctx([r]));
-  assert.equal(g.items.length, 2);
-  assert.equal(g.items.find((n) => n.unit === 'g')!.quantity, 1200);
-});
-
-test('receita só com subpreparos não gera grupo vazio', () => {
-  const combo: RecipeLike = { id: 'combo', name: 'Combo', items: [sub('molho')] };
-  const groups = computeGroups(['combo'], ctx([...all, combo]));
-  assert.deepEqual(groups.map((g) => g.recipeId), ['molho']);
-  assert.equal(countItems(groups), 3);
-});
-
-test('ciclo entre receitas não trava o cálculo', () => {
-  const a: RecipeLike = { id: 'a', name: 'A', items: [ing('carne', 1, 'g'), sub('b')] };
-  const b: RecipeLike = { id: 'b', name: 'B', items: [ing('tomate', 1, 'unidade'), sub('a')] };
-  const groups = computeGroups(['a'], ctx([a, b]));
-  assert.deepEqual(groups.map((g) => g.recipeId), ['a', 'b']);
-  assert.equal(countItems(groups), 2);
-});
-
-test('texto para compartilhar: só o que não foi riscado, por receita/preparo', () => {
-  const groups = computeGroups(['lasanha'], ctx(all));
-  const lasanhaGroup = group(groups, 'lasanha');
-  const molhoGroup = group(groups, 'molho');
-  const checked = [
-    ...lasanhaGroup.items.filter((i) => i.ingredientId === 'mussarela').map((i) => listCheckKey(lasanhaGroup, i)),
-    ...molhoGroup.items.map((i) => listCheckKey(molhoGroup, i)), // molho pronto
-  ];
-  const text = shoppingListText('Lista', groups, {
-    checked,
-    extras: [
-      { id: 'e1', name: 'Detergente', quantity: 2, unit: 'unidade', checked: false },
-      { id: 'e2', name: 'Esponja', quantity: null, unit: null, checked: true },
-    ],
-  });
-  assert.equal(text, 'Lista\n\nLasanha\n• Massa de lasanha 1 pacote\n\nOutros itens\n• Detergente 2 unidades');
-  assert.equal(shoppingListText('Lista', [], { checked: [], extras: [] }), '');
 });
 
 test('listas de semanas passadas são descartadas', () => {
@@ -166,8 +190,7 @@ test('listas de semanas passadas são descartadas', () => {
 });
 
 test('só preparos (sem outros preparos dentro) podem virar ingrediente, e nunca de si mesmos', () => {
-  const kinds = { molho: 'PREP', lasanha: 'RECIPE', macarrao: 'RECIPE' } as const;
-  const typed = all.map((r) => ({ ...r, kind: kinds[r.id as keyof typeof kinds] }));
+  const typed = all.map((r) => ({ ...r, kind: r.kind! }));
   assert.deepEqual(allowedSubRecipes(typed, 'lasanha').map((r) => r.id), ['molho']);
   assert.deepEqual(allowedSubRecipes(typed, 'molho').map((r) => r.id), []);
   // preparo antigo que usa outro preparo não é oferecido

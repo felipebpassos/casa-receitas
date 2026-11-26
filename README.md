@@ -7,17 +7,16 @@ App Android (React Native + Expo + Supabase) para **escolher as receitas da sema
 | Aba | O que faz |
 | --- | --- |
 | **Receitas** | **Meu caderno** (criadas por você + cópias salvas de outras pessoas) e **Explorar** (biblioteca pública, só receitas aprovadas). |
-| **Semana** | Plano da semana (várias receitas por dia, qualquer semana) e botão **Gerar lista de compras**: abre a lista em tela cheia, agrupada por preparo, para riscar o que já tem, adicionar itens avulsos e compartilhar. |
+| **Semana** | Plano da semana (várias receitas por dia, qualquer semana) e botão **Gerar lista de compras**: abre a lista em tela cheia, com os ingredientes da semana (sem quantidade), para riscar o que já tem, ver onde cada um é usado, adicionar itens avulsos e compartilhar. |
 
 ## Como funciona
 
 - **Login é opcional.** Sem conta, tudo fica salvo no celular. Ao entrar, tudo o que já estava no celular vai para a conta automaticamente.
 - **Catálogo fechado de ingredientes.** As receitas só usam ingredientes do catálogo global (tabela `ingredients`). Não existe ingrediente personalizado. Quem não encontrar o que precisa pode **sugerir** um ingrediente (`ingredient_suggestions`), que passa por aprovação.
 - **Subreceitas.** Uma receita pode usar outra como ingrediente: a lasanha usa a receita de molho bolonhesa. Funciona em qualquer nível, e o app impede ciclos.
-- **Lista de compras agrupada por preparo.** Cada receita da semana e cada subpreparo vira um grupo com os seus ingredientes. Ingredientes de grupos diferentes **não são somados**: assim fica claro quanto de cada item vai em cada preparo.
-  - Dentro de um grupo, o mesmo ingrediente com unidade compatível é somado (kg→g e l→ml são convertidos).
-  - Receita planejada duas vezes, ou subpreparo usado por duas receitas, conta uma vez por uso.
-- **Riscar.** Na lista de compras, toque no item para riscá-lo (já tenho / já peguei). Já tem um preparo pronto? Use **Riscar tudo** no grupo dele. Cada semana tem a sua lista, guardada só no celular; as de semanas passadas são apagadas.
+- **Lista de compras só com ingredientes.** Cada ingrediente necessário na semana aparece uma vez, em ordem alfabética e **sem quantidade**: o preparo entra inteiro mesmo quando a receita usa só uma parte, então somar quantidades enganaria.
+  - Toque num ingrediente para ver **onde ele é usado**: as receitas e os preparos da semana que o levam, e em que dias.
+- **Riscar.** Toque no quadrado ao lado do ingrediente para riscá-lo (já tenho / já peguei), ou use o botão no detalhe dele. Cada semana tem a sua lista, guardada só no celular; as de semanas passadas são apagadas.
 - **Salvar receita de outra pessoa** cria uma **cópia** no seu caderno, com o crédito do autor. As subreceitas vêm junto. Cópias não podem ser enviadas para a biblioteca.
 - **Biblioteca pública com moderação.** Ao marcar **Enviar para a biblioteca pública** (exige login), a receita e as subreceitas dela ficam **em análise** (`PENDING`). Você continua podendo usá-las na sua semana. Elas só aparecem em Explorar depois de **aprovadas** (`APPROVED`). Alterar uma receita aprovada a devolve para análise.
 - **Origem da receita.** Cada receita guarda o link do vídeo ou da receita original e identifica a plataforma (YouTube, Instagram, TikTok, Facebook, Pinterest ou site).
@@ -122,7 +121,7 @@ APK instalável (EAS, plano gratuito): `npx eas-cli@latest build -p android --pr
 | `npm start` | Servidor de desenvolvimento |
 | `npm run db:start` / `db:stop` / `db:status` / `db:reset` | Supabase local no Docker |
 | `npm run test:db` | Testa banco, funções e RLS (só no local) |
-| `npm test` | Testes da lista de compras (grupos por preparo, somas, ciclos) e validações |
+| `npm test` | Testes da lista de compras (ingredientes sem repetir, onde são usados, ciclos) e validações |
 | `npm run typecheck` | Checagem de tipos |
 | `npx expo lint` | Lint |
 | `node scripts/build-catalog.mjs` | Regenera o catálogo de ingredientes (app + seed SQL) a partir de [scripts/catalog-source.mjs](scripts/catalog-source.mjs) |
@@ -141,7 +140,7 @@ src/
     AuthProvider.tsx          sessão (opcional)
     DataProvider.tsx          estado do app + operações; escolhe celular ou conta
   lib/
-    shopping.ts               regras puras: lista de compras por preparo, subreceitas, ciclos
+    shopping.ts               regras puras: lista de compras (ingredientes e onde são usados), subreceitas, ciclos
     repo/localRepo.ts         dados no celular (AsyncStorage)
     repo/remoteRepo.ts        dados na conta (Supabase)
     repo/migrate.ts           celular → conta no primeiro login

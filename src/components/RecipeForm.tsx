@@ -349,7 +349,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
               {isPrep ? (
                 <FieldError message="Preparos levam só ingredientes. Remova este item para salvar." />
               ) : (
-                <Text style={styles.muted}>Preparo usado como ingrediente. Na lista de compras, os ingredientes dele aparecem num grupo separado.</Text>
+                <Text style={styles.muted}>Preparo usado como ingrediente. Na lista de compras, os ingredientes dele entram junto com os da receita.</Text>
               )}
               <View style={styles.row}>
                 <Input

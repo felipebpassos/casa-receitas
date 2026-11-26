@@ -9,7 +9,7 @@ import { activeFilterCount, DEFAULT_FILTERS, FilterButton, FilterPanel, type Rec
 import { colors, radius, spacing } from '@/components/theme';
 import { EmptyState, SearchBar, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
-import { computeGroups, countItems, normalizeSearch } from '@/lib/shopping';
+import { normalizeSearch, shoppingItems } from '@/lib/shopping';
 import type { Recipe } from '@/lib/types';
 
 export default function RecipesScreen() {
@@ -151,7 +151,8 @@ function Empty({ query, filters: { kind, origin } }: { query: string; filters: R
 
 function RecipeCard({ recipe }: { recipe: Recipe }) {
   const { needsContext } = useData();
-  const itemCount = useMemo(() => countItems(computeGroups([recipe.id], needsContext)), [recipe.id, needsContext]);
+  // Ingredientes distintos, contando os dos preparos usados.
+  const itemCount = useMemo(() => shoppingItems([{ recipeId: recipe.id, date: null }], needsContext).length, [recipe.id, needsContext]);
   return (
     <RecipeListItem
       id={recipe.id}

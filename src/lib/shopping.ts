@@ -23,6 +23,7 @@ export const UNITS = [
 export type RecipeLike = {
   id: string;
   name: string;
+  kind?: RecipeKind;
   items: {
     ingredientId: string | null;
     subRecipeId: string | null;
@@ -36,42 +37,27 @@ export type NeedsContext = {
   ingredientName: (id: string) => string;
 };
 
-export type NeedItem = {
-  /** `${ingredientId}|${unit}` — único dentro do grupo. */
-  key: string;
-  ingredientId: string;
-  name: string;
-  quantity: number | null;
-  /** Unidade normalizada (kg→g, l→ml); '' quando não há. */
-  unit: string;
-};
+/** Receita da semana e o dia em que foi planejada (null fora do plano, ex.: contagem no caderno). */
+export type PlannedRecipe = { recipeId: string; date: string | null };
 
-/** Ingredientes de uma receita (ou subpreparo) na lista de compras. */
-export type NeedGroup = {
+/** Receita ou preparo que leva o ingrediente. */
+export type IngredientUse = {
   recipeId: string;
   name: string;
-  /** Só aparece como parte de outra receita (não foi planejada diretamente). */
-  isSub: boolean;
-  /** Receitas que usam esta como subpreparo. */
-  usedBy: string[];
-  items: NeedItem[];
+  kind: RecipeKind | null;
+  /** Planejada diretamente na semana (não só como preparo de outra receita). */
+  planned: boolean;
+  /** Receitas que usam este preparo. */
+  partOf: string[];
+  /** Dias da semana em que entra, em ordem. */
+  dates: string[];
 };
 
-// Única conversão feita: kg→g e l→ml. Unidades diferentes nunca são somadas.
-const CONVERSIONS: Record<string, { base: string; factor: number }> = {
-  kg: { base: 'g', factor: 1000 },
-  l: { base: 'ml', factor: 1000 },
-};
+/** Ingrediente da lista de compras: aparece uma vez, sem quantidade, com onde é usado. */
+export type ShoppingItem = { ingredientId: string; name: string; uses: IngredientUse[] };
 
 export function normalizeUnit(unit: string | null | undefined): string {
   return (unit ?? '').trim().toLowerCase();
-}
-
-export function toBaseUnit(quantity: number | null, unit: string | null): { quantity: number | null; unit: string } {
-  const u = normalizeUnit(unit);
-  const conv = CONVERSIONS[u];
-  if (!conv) return { quantity, unit: u };
-  return { quantity: quantity == null ? null : quantity * conv.factor, unit: conv.base };
 }
 
 /** Quantidades exibidas como fração (0,5 → "1/2"). */
@@ -131,59 +117,52 @@ export function normalizeSearch(value: string): string {
 }
 
 /**
- * Lista de compras agrupada por preparo, para as receitas informadas
- * (a mesma receita pode aparecer mais de uma vez — ex.: planejada em dois dias).
- *
- * - Cada receita e cada subreceita (em qualquer nível) é um grupo próprio:
- *   ingredientes de grupos diferentes NUNCA são somados, para que dê para riscar
- *   o subpreparo que você já tem pronto sem mexer no resto.
- * - Receita usada N vezes (planejada ou como subpreparo) entra N vezes no seu grupo.
- * - Dentro do grupo, mesmo ingrediente + unidade compatível são somados.
- * - Ordem: cada receita seguida dos seus subpreparos. Ciclos são ignorados com segurança.
+ * Lista de compras: cada ingrediente necessário uma vez, em ordem alfabética e sem quantidade
+ * (o preparo entra inteiro mesmo quando a receita usa só uma parte, então somar enganaria).
+ * Para cada ingrediente, onde ele é usado: a receita ou o preparo que o leva, e em que dias.
+ * Ciclos entre receitas são ignorados com segurança.
  */
-export function computeGroups(recipeIds: string[], ctx: NeedsContext): NeedGroup[] {
-  const groups = new Map<string, NeedGroup & { byKey: Map<string, NeedItem> }>();
-  const planned = new Set(recipeIds);
+export function shoppingItems(planned: PlannedRecipe[], ctx: NeedsContext): ShoppingItem[] {
+  const items = new Map<string, { ingredientId: string; name: string; uses: Map<string, IngredientUse> }>();
 
-  const expand = (recipe: RecipeLike, parent: RecipeLike | null, path: Set<string>) => {
-    let group = groups.get(recipe.id);
-    if (!group) {
-      group = { recipeId: recipe.id, name: recipe.name, isSub: !planned.has(recipe.id), usedBy: [], items: [], byKey: new Map() };
-      groups.set(recipe.id, group);
-    }
-    if (parent && !group.usedBy.includes(parent.name)) group.usedBy.push(parent.name);
-
+  const visit = (recipe: RecipeLike, parent: RecipeLike | null, date: string | null, path: Set<string>) => {
     for (const item of recipe.items) {
       if (item.ingredientId) {
-        const base = toBaseUnit(item.quantity, item.unit);
-        const key = `${item.ingredientId}|${base.unit}`;
-        const existing = group.byKey.get(key);
-        if (existing) {
-          if (base.quantity != null) existing.quantity = (existing.quantity ?? 0) + base.quantity;
-        } else {
-          group.byKey.set(key, {
-            key,
-            ingredientId: item.ingredientId,
-            name: ctx.ingredientName(item.ingredientId),
-            quantity: base.quantity,
-            unit: base.unit,
-          });
+        let entry = items.get(item.ingredientId);
+        if (!entry) {
+          entry = { ingredientId: item.ingredientId, name: ctx.ingredientName(item.ingredientId), uses: new Map() };
+          items.set(item.ingredientId, entry);
         }
+        let use = entry.uses.get(recipe.id);
+        if (!use) {
+          use = { recipeId: recipe.id, name: recipe.name, kind: recipe.kind ?? null, planned: false, partOf: [], dates: [] };
+          entry.uses.set(recipe.id, use);
+        }
+        if (!parent) use.planned = true;
+        else if (!use.partOf.includes(parent.name)) use.partOf.push(parent.name);
+        if (date && !use.dates.includes(date)) use.dates.push(date);
       } else if (item.subRecipeId && !path.has(item.subRecipeId)) {
         const sub = ctx.getRecipe(item.subRecipeId);
-        if (sub) expand(sub, recipe, new Set(path).add(sub.id));
+        if (sub) visit(sub, recipe, date, new Set(path).add(sub.id));
       }
     }
   };
 
-  for (const id of recipeIds) {
-    const recipe = ctx.getRecipe(id);
-    if (recipe) expand(recipe, null, new Set([recipe.id]));
+  for (const p of planned) {
+    const recipe = ctx.getRecipe(p.recipeId);
+    if (recipe) visit(recipe, null, p.date, new Set([recipe.id]));
   }
 
-  return [...groups.values()]
-    .map(({ byKey, ...g }) => ({ ...g, items: [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')) }))
-    .filter((g) => g.items.length > 0);
+  // Usos: os planejados direto primeiro, depois pelo primeiro dia.
+  const firstDate = (u: IngredientUse) => u.dates[0] ?? '';
+  return [...items.values()]
+    .map(({ uses, ...item }) => ({
+      ...item,
+      uses: [...uses.values()]
+        .map((u) => ({ ...u, dates: [...u.dates].sort() }))
+        .sort((a, b) => Number(b.planned) - Number(a.planned) || firstDate(a).localeCompare(firstDate(b)) || a.name.localeCompare(b.name, 'pt-BR')),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
 // ------------------------------------------------------------ lista de compras (só no celular)
@@ -191,7 +170,7 @@ export function computeGroups(recipeIds: string[], ctx: NeedsContext): NeedGroup
 /** Item avulso da lista (detergente etc.). */
 export type ListExtra = { id: string; name: string; quantity: number | null; unit: string | null; checked: boolean };
 
-/** Estado da lista de uma semana. Riscos: `${recipeId}|${item.key}`. */
+/** Estado da lista de uma semana. Riscos: ids dos ingredientes. */
 export type WeekList = { checked: string[]; extras: ListExtra[] };
 
 /** Listas salvas no celular, por início da semana. */
@@ -199,34 +178,31 @@ export type ListStore = Record<string, WeekList>;
 
 export const emptyWeekList = (): WeekList => ({ checked: [], extras: [] });
 
-export const listCheckKey = (group: NeedGroup, item: NeedItem) => `${group.recipeId}|${item.key}`;
-
 /** Descarta as listas de semanas que já passaram. */
 export function pruneWeeks(store: ListStore, currentWeekStart: string): ListStore {
   return Object.fromEntries(Object.entries(store).filter(([week]) => week >= currentWeekStart));
 }
 
 /** Texto para compartilhar (WhatsApp etc.): só o que ainda não foi riscado. Vazio se não falta nada. */
-export function shoppingListText(title: string, groups: NeedGroup[], list: WeekList): string {
+export function shoppingListText(title: string, items: ShoppingItem[], list: WeekList): string {
   const checked = new Set(list.checked);
-  const line = (name: string, quantity: number | null, unit: string | null) => {
-    const qty = formatQuantity(quantity, unit);
-    return `• ${name}${qty ? ` ${qty}` : ''}`;
-  };
-
   const sections: string[] = [];
-  for (const g of groups) {
-    const pending = g.items.filter((i) => !checked.has(listCheckKey(g, i)));
-    if (pending.length) sections.push([g.name, ...pending.map((i) => line(i.name, i.quantity, i.unit))].join('\n'));
-  }
+
+  const pending = items.filter((i) => !checked.has(i.ingredientId));
+  if (pending.length) sections.push(pending.map((i) => `• ${i.name}`).join('\n'));
+
+  // Itens avulsos levam a quantidade que a pessoa digitou.
   const extras = list.extras.filter((e) => !e.checked);
-  if (extras.length) sections.push(['Outros itens', ...extras.map((e) => line(e.name, e.quantity, e.unit))].join('\n'));
+  if (extras.length) {
+    const line = (e: ListExtra) => {
+      const qty = formatQuantity(e.quantity, e.unit);
+      return `• ${e.name}${qty ? ` ${qty}` : ''}`;
+    };
+    sections.push(['Outros itens', ...extras.map(line)].join('\n'));
+  }
 
   return sections.length ? [title, ...sections].join('\n\n') : '';
 }
-
-/** Quantos itens há na lista agrupada. */
-export const countItems = (groups: NeedGroup[]) => groups.reduce((n, g) => n + g.items.length, 0);
 
 /** A receita usa algum preparo como ingrediente? */
 export const hasSubRecipes = (recipe: RecipeLike) => recipe.items.some((i) => i.subRecipeId);
