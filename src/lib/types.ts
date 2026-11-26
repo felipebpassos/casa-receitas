@@ -73,7 +73,8 @@ export const emptySnapshot = (): Snapshot => ({
 export type PublicRecipeTree = {
   root: Recipe;
   authorName: string | null;
-  authorId: string;
+  /** Quem criou (numa cópia pública de preparo, o autor do original). null se não der para saber. */
+  authorId: string | null;
   /** Subreceitas (todos os níveis), por id. */
   subs: Record<string, Recipe>;
   /** Nome de cada ingrediente usado na árvore, por id. */

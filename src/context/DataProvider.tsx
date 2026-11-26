@@ -3,7 +3,7 @@ import { toast } from '@/components/Toast';
 import { fetchRemoteCatalog, GLOBAL_CATALOG, loadCachedCatalog, suggestIngredient as sendSuggestion } from '@/lib/catalog';
 import { UserFacingError } from '@/lib/errors';
 import { newId, nowIso } from '@/lib/ids';
-import { fetchIsAdmin } from '@/lib/publicLibrary';
+import { fetchIsAdmin, originOf } from '@/lib/publicLibrary';
 import { localRepo } from '@/lib/repo/localRepo';
 import { dependencyOrder, migrateLocalToRemote } from '@/lib/repo/migrate';
 import { RemoteRepo } from '@/lib/repo/remoteRepo';
@@ -224,18 +224,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
   /** Salva na coleção uma cópia da receita pública (e das subreceitas que ainda não tiver). */
   const saveCopy = useCallback(
     async (tree: PublicRecipeTree) => {
-      const already = findCopyOf(tree.root.id);
+      const already = findCopyOf(originOf(tree.root));
       if (already) return already.id;
 
       try {
         // Receitas: reaproveita cópias de subreceitas que você já salvou. Ingredientes são do catálogo (mesmo ID).
         const originals = [tree.root, ...Object.values(tree.subs)];
         const recipeMap = new Map<string, string>();
-        for (const r of originals) recipeMap.set(r.id, findCopyOf(r.id)?.id ?? newId());
+        for (const r of originals) recipeMap.set(r.id, findCopyOf(originOf(r))?.id ?? newId());
 
         const now = nowIso();
         const copies = originals
-          .filter((r) => r.id === tree.root.id || !findCopyOf(r.id))
+          .filter((r) => r.id === tree.root.id || !findCopyOf(originOf(r)))
           .map(
             (r): Recipe => ({
               ...r,
@@ -247,8 +247,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
               sourcePlatform: r.listed ? r.sourcePlatform : null,
               visibility: 'PRIVATE',
               listed: false,
-              originRecipeId: r.id,
-              originAuthorName: tree.authorName,
+              // Preparo que já era cópia (foi junto numa receita pública): o crédito segue com o autor original.
+              originRecipeId: originOf(r),
+              originAuthorName: r.originRecipeId && r.id !== tree.root.id ? r.originAuthorName : tree.authorName,
               createdAt: now,
               updatedAt: now,
               items: r.items.map((i) => ({

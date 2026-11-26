@@ -127,11 +127,7 @@ export default function PublicProfileScreen() {
 
             {/* Ações */}
             <ProfileBand>
-              {isMe ? (
-                <Text style={styles.muted}>É assim que outras pessoas veem o seu perfil.</Text>
-              ) : (
-                (stats || !userId) && <FollowButton following={!!stats?.isFollowing} busy={toggling} onPress={toggleFollow} />
-              )}
+              {!isMe && (stats || !userId) && <FollowButton following={!!stats?.isFollowing} busy={toggling} onPress={toggleFollow} />}
             </ProfileBand>
 
             {count > 0 && <Text style={s.sectionTitle}>Receitas publicadas</Text>}

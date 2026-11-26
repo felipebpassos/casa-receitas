@@ -277,6 +277,54 @@ const pubTree = await anon.from('recipes').select(RECIPE_SELECT).eq('id', lasanh
 ok(pubTree.data?.recipe_items?.length === 3, 'visitante carrega a receita pública com itens (como o app)', pubTree.error ?? pubTree.data);
 ok(load.data?.length === 2 && load.data.every((r) => r.recipe_items.length > 0), 'Beto carrega a coleção com itens', load.error ?? load.data);
 
+// Preparo salvo de outra pessoa numa receita pública: só se o original estiver listado (o molho está).
+const nhoque = recipe({ name: 'Nhoque ao molho', visibility: 'PUBLIC' }, [
+  { ingredient_id: gid('Sal'), quantity: 1, unit: 'g' },
+  { sub_recipe_id: molhoCopy.id },
+]);
+const pubWithCopy = await B.c.rpc('save_recipe', { p: nhoque });
+ok(
+  !pubWithCopy.error && (await visOf(B.c, molhoCopy.id)) === 'PUBLIC' && !(await listedOf(molhoCopy.id)),
+  'receita pública usa cópia de preparo listado: a cópia fica pública, fora da busca',
+  pubWithCopy.error,
+);
+const visitorCopy = await anon.from('recipes').select('origin_author_name').eq('id', molhoCopy.id).maybeSingle();
+ok(visitorCopy.data?.origin_author_name === 'Ana', 'visitante abre a cópia pública com o crédito da autora', visitorCopy.error ?? visitorCopy.data);
+const profB = await anon.rpc('list_user_public_recipes', { p_user: B.id });
+ok(!profB.data?.some((r) => r.id === molhoCopy.id), 'a cópia pública não aparece no perfil de quem copiou', profB.data);
+const wholeCopy = await B.c.from('recipes').update({ visibility: 'PUBLIC' }).eq('id', lasCopy.id);
+ok(!!wholeCopy.error && (await visOf(B.c, lasCopy.id)) === 'PRIVATE', 'receita inteira copiada não fica pública nem por update direto', wholeCopy.error);
+
+const tempero = recipe({ name: 'Tempero da casa', kind: 'PREP', visibility: 'PUBLIC' }, [{ ingredient_id: gid('Sal'), quantity: 1, unit: 'g' }]);
+await A.c.rpc('save_recipe', { p: tempero }); // pública, fora da busca
+const temperoCopy = recipe({ name: 'Tempero da casa', kind: 'PREP', origin_recipe_id: tempero.id, origin_author_name: 'Ana' }, [
+  { ingredient_id: gid('Sal'), quantity: 1, unit: 'g' },
+]);
+await B.c.rpc('save_recipe', { p: temperoCopy });
+const pubUnlisted = await B.c.rpc('save_recipe', { p: recipe({ name: 'Arroz temperado', visibility: 'PUBLIC' }, [{ sub_recipe_id: temperoCopy.id }]) });
+ok(
+  !!pubUnlisted.error?.message?.includes('Tempero da casa') && (await visOf(B.c, temperoCopy.id)) === 'PRIVATE',
+  'cópia de preparo não listado não vai para receita pública',
+  pubUnlisted.error,
+);
+const directPub = await B.c.from('recipes').update({ visibility: 'PUBLIC' }).eq('id', temperoCopy.id);
+ok(!!directPub.error, 'nem por update direto', directPub.error);
+
+// O original sai da busca depois: a receita que já é pública continua editável.
+await admin.from('recipes').update({ listed: false }).eq('id', molho.id);
+const resave = await B.c.rpc('save_recipe', { p: { ...nhoque, name: 'Nhoque ao sugo' } });
+ok(!resave.error && (await visOf(B.c, molhoCopy.id)) === 'PUBLIC', 'original fora da busca: a receita pública com a cópia continua salvando', resave.error);
+await admin.from('recipes').update({ listed: true }).eq('id', molho.id);
+
+// Crédito: vale enquanto o original existir. Antes de excluir, o dono sabe quantas receitas públicas usam.
+const usesA = await A.c.rpc('public_copy_uses', { p_recipe: molho.id });
+ok(usesA.data === 1, 'Ana vê que 1 receita pública de outra pessoa usa o molho', usesA.error ?? usesA.data);
+const usesB = await B.c.rpc('public_copy_uses', { p_recipe: molho.id });
+ok(usesB.data === 0, 'só o dono vê a contagem', usesB.error ?? usesB.data);
+const delTempero = await A.c.from('recipes').delete().eq('id', tempero.id);
+const credit = await B.c.from('recipes').select('origin_author_name').eq('id', temperoCopy.id).single();
+ok(!delTempero.error && credit.data?.origin_author_name === null, 'original excluído: a cópia fica, sem o crédito', delTempero.error ?? credit.data);
+
 // ------------------------------------------------------------ nome de usuário
 const unameOf = async (id) => (await admin.from('profiles').select('username, username_confirmed').eq('id', id).single()).data;
 // Sem usuário (como no Google): gera do e-mail e pede confirmação; o mesmo começo de e-mail ganha número.

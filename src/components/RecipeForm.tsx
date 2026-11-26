@@ -6,6 +6,7 @@ import { useData } from '@/context/DataProvider';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { haptic } from '@/lib/haptics';
 import { newId, nowIso } from '@/lib/ids';
+import { listedOriginIds } from '@/lib/publicLibrary';
 import { loadLastPublish, saveLastPublish } from '@/lib/publishPreference';
 import { sanitizeRichText } from '@/lib/richText';
 import { allowedSubRecipes, UNITS } from '@/lib/shopping';
@@ -167,6 +168,31 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   const cleanPreparation = useMemo(() => sanitizeRichText(preparation), [preparation]);
   const canPublish = !isCopy && !data.isGuest;
   const willPublish = isPublic && canPublish;
+
+  // Preparo salvo de outra pessoa só vai numa receita pública se o original estiver aprovado pela
+  // equipe (listado); a cópia então fica pública junto, com o crédito do autor. Já pública, segue valendo.
+  const copiedPreps = useMemo(
+    () =>
+      rows
+        .map((r) => (r.subRecipeId ? data.getRecipe(r.subRecipeId) : undefined))
+        .filter((r): r is Recipe => !!r?.originRecipeId && r.visibility !== 'PUBLIC'),
+    [rows, data],
+  );
+  const originKey = [...new Set(copiedPreps.map((r) => r.originRecipeId!))].sort().join(',');
+  const [listedOrigins, setListedOrigins] = useState<{ key: string; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!originKey || !willPublish || listedOrigins?.key === originKey) return;
+    let cancelled = false;
+    listedOriginIds(originKey.split(','))
+      .then((ids) => !cancelled && setListedOrigins({ key: originKey, ids }))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [originKey, willPublish, listedOrigins?.key]);
+  // Sem a resposta (ex.: sem rede) não bloqueia aqui: o servidor confere ao salvar.
+  const blockedPrep =
+    willPublish && listedOrigins?.key === originKey ? (copiedPreps.find((r) => !listedOrigins.ids.has(r.originRecipeId!)) ?? null) : null;
   const form = useFormValidation(recipeSchema, { name, description, preparation: cleanPreparation, source, items: rows });
   const { errors } = form;
 
@@ -222,6 +248,10 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
       return;
     }
     if (nestedPrep()) return;
+    if (blockedPrep) {
+      complain('Não dá para publicar', blockedText(blockedPrep.name, isPrep));
+      return;
+    }
     const recipe = buildRecipe(result.value);
 
     setSaving(true);
@@ -424,7 +454,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   );
 
   const visibilitySwitch = (
-    <VisibilitySwitch kind={kind} isGuest={data.isGuest} isAdmin={data.isAdmin} isCopy={isCopy} value={isPublic} onChange={changePublic} />
+    <VisibilitySwitch kind={kind} isGuest={data.isGuest} isAdmin={data.isAdmin} isCopy={isCopy} value={isPublic} onChange={changePublic} blockedBy={blockedPrep?.name ?? null} />
   );
 
   const itemPicker = (
@@ -543,6 +573,10 @@ function unitOptions(allowed: string[] | null | undefined): readonly string[] {
   return allowed.includes(NO_QUANTITY_UNIT) ? allowed : [...allowed, NO_QUANTITY_UNIT];
 }
 
+/** Aviso de preparo salvo de outra pessoa que não pode ir numa receita pública. */
+const blockedText = (prepName: string, isPrep: boolean) =>
+  `O preparo "${prepName}" foi salvo de outra pessoa e não pode ir numa receita pública. Deixe ${isPrep ? 'privado' : 'privada'} ou remova esse preparo.`;
+
 function VisibilitySwitch({
   kind,
   isGuest,
@@ -550,6 +584,7 @@ function VisibilitySwitch({
   isCopy,
   value,
   onChange,
+  blockedBy,
 }: {
   kind: RecipeKind;
   isGuest: boolean;
@@ -557,6 +592,8 @@ function VisibilitySwitch({
   isCopy: boolean;
   value: boolean;
   onChange: (v: boolean) => void;
+  /** Preparo salvo de outra pessoa que impede publicar. */
+  blockedBy: string | null;
 }) {
   if (isCopy) {
     return <Text style={styles.muted}>Receitas salvas de outras pessoas ficam só no seu caderno de receitas e não podem ser publicadas.</Text>;
@@ -601,6 +638,7 @@ function VisibilitySwitch({
         </View>
         <Toggle value={value} />
       </Pressable>
+      {value && blockedBy ? <FieldError message={blockedText(blockedBy, prep)} /> : null}
     </View>
   );
 }

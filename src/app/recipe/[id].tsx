@@ -17,7 +17,7 @@ import { Button, EmptyState, Loading, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
 import { formatDate, formatShort, weekdayName } from '@/lib/dates';
 import { UserFacingError } from '@/lib/errors';
-import { getOriginAuthor, getPublicRecipeTree } from '@/lib/publicLibrary';
+import { getOriginAuthor, getPublicRecipeTree, originOf, publicCopyUses } from '@/lib/publicLibrary';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { parseRichText } from '@/lib/richText';
 import { formatQuantity, type NeedsContext } from '@/lib/shopping';
@@ -86,7 +86,7 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
   const isPublicView = !!tree;
   // Receita salva de outra pessoa: fica na coleção, mas somente leitura.
   const isSavedCopy = !isPublicView && !!recipe.originRecipeId;
-  const savedCopy = tree ? data.findCopyOf(tree.root.id) : undefined;
+  const savedCopy = tree ? data.findCopyOf(originOf(tree.root)) : undefined;
 
   // Cópia salva: descobre o autor da original para o link do perfil (sem rede, fica só o nome).
   const originId = isSavedCopy ? recipe.originRecipeId : null;
@@ -139,10 +139,16 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
     }
   };
 
-  const confirmDelete = () =>
+  const confirmDelete = async () => {
+    // Outras pessoas usam uma cópia em receitas públicas: elas continuam, mas sem o seu nome.
+    const uses = isSupabaseConfigured && !data.isGuest ? await publicCopyUses(recipe.id).catch(() => 0) : 0;
+    const usesText =
+      uses > 0
+        ? ` ${uses === 1 ? 'Uma receita pública de outra pessoa usa' : `${uses} receitas públicas de outras pessoas usam`} ${recipe.kind === 'PREP' ? 'este preparo' : 'esta receita'}: ${uses === 1 ? 'ela continua' : 'elas continuam'} com a versão salva, mas o crédito a você será removido e vai aparecer "usuário".`
+        : '';
     confirm({
       title: 'Excluir receita',
-      message: `Excluir "${recipe.name}"? Ela também sai da sua semana.`,
+      message: `Excluir "${recipe.name}"? Ela também sai da sua semana.${usesText}`,
       confirmText: 'Excluir',
       destructive: true,
       onConfirm: async () => {
@@ -151,6 +157,7 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
         sheet.dismiss();
       },
     });
+  };
 
   /** Cópia salva desta receita no caderno (a própria, ou a da receita pública aberta). */
   const copyId = isSavedCopy ? recipe.id : savedCopy?.id;
@@ -249,7 +256,12 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
           </>
         }
       >
-        <RecipeMeta author={isOwn ? null : author} authorId={authorId} date={`Em ${formatDate(recipe.createdAt)}`} />
+        <RecipeMeta
+          author={isOwn ? null : author}
+          authorId={authorId}
+          // Cópia é uma versão fixa: não acompanha edições do original.
+          date={`${recipe.originRecipeId ? 'Versão de' : 'Em'} ${formatDate(recipe.createdAt)}`}
+        />
         {/* Divisória entre as informações (autor, data) e o conteúdo */}
         <View style={styles.separator} />
         {recipe.description ? (

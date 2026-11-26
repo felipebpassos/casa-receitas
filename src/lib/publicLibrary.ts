@@ -19,6 +19,12 @@ const toSummary = (r: SummaryRow): PublicRecipeSummary => ({
 
 export const EXPLORE_PAGE_SIZE = 20;
 
+/**
+ * Receita original de onde esta veio (ela mesma, se não for cópia). Salvar um preparo que já é
+ * cópia (foi junto numa receita pública) aponta para o original, com o crédito de quem o criou.
+ */
+export const originOf = (r: Pick<Recipe, 'id' | 'originRecipeId'>) => r.originRecipeId ?? r.id;
+
 export type PublicRecipePage = {
   items: PublicRecipeSummary[];
   /** Resultados da busca, em todas as páginas (sem as já salvas). */
@@ -92,6 +98,27 @@ export async function getOriginAuthor(originRecipeId: string): Promise<{ id: str
   return { id: rec.data.user_id, username: prof.data?.username ?? null };
 }
 
+/**
+ * Dos originais informados, os que estão listados (aprovados pela equipe).
+ * Uma cópia de preparo só pode ir numa receita pública se o original estiver listado.
+ */
+export async function listedOriginIds(ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const res = await supabase.from('recipes').select('id').in('id', ids).eq('listed', true);
+  if (res.error) throw serviceError({ ...res.error, status: res.status });
+  return new Set((res.data as { id: string }[]).map((r) => r.id));
+}
+
+/**
+ * Quantas receitas públicas de outras pessoas usam uma cópia deste preparo (só responde ao dono).
+ * Ao excluí-lo, essas cópias continuam, mas sem o crédito do autor.
+ */
+export async function publicCopyUses(recipeId: string): Promise<number> {
+  const { data, error, status } = await supabase.rpc('public_copy_uses', { p_recipe: recipeId });
+  if (error) throw serviceError({ ...error, status });
+  return Number(data ?? 0);
+}
+
 /** Papel de admin da pessoa logada (false se não der para ler). */
 export async function fetchIsAdmin(userId: string): Promise<boolean> {
   const { data, error } = await supabase.from('profiles').select('is_admin').eq('id', userId).maybeSingle();
@@ -138,6 +165,12 @@ export async function getPublicRecipeTree(id: string): Promise<PublicRecipeTree 
     const res = await supabase.from('ingredients').select('id, name').in('id', ingredientIds);
     if (res.error) throw serviceError({ ...res.error, status: res.status });
     for (const i of res.data) ingredientNames[i.id] = i.name;
+  }
+
+  // Preparo salvo de outra pessoa que foi junto numa receita pública: o crédito é de quem o criou.
+  if (root.originRecipeId) {
+    const origin = await getOriginAuthor(root.originRecipeId).catch(() => null);
+    return { root, subs, ingredientNames, authorId: origin?.id ?? null, authorName: origin?.username ?? root.originAuthorName };
   }
 
   const profile = await supabase.from('profiles').select('username').eq('id', rootRow.user_id).maybeSingle();
