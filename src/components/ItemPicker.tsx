@@ -25,6 +25,7 @@ export function ItemPicker({
   onPickRecipe,
   allowPreps,
   allowedPreps,
+  initialQuery,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -34,12 +35,25 @@ export function ItemPicker({
   allowPreps: boolean;
   /** Preparos disponíveis (sem os já adicionados). */
   allowedPreps: Recipe[];
+  /** Busca já preenchida ao abrir (ex.: nome de um ingrediente vindo da IA). */
+  initialQuery?: string;
 }) {
   const { catalog } = useData();
   const [selectedTab, setTab] = useState<Tab>('ingredients');
   const tab: Tab = allowPreps ? selectedTab : 'ingredients';
   const [query, setQuery] = useState('');
   const [suggesting, setSuggesting] = useState(false);
+
+  // Ao abrir com uma busca pronta, mostra os ingredientes já filtrados (ajuste durante o render, sem efeito).
+  const [openedWith, setOpenedWith] = useState<string | null>(null);
+  if (visible && initialQuery && openedWith !== initialQuery) {
+    setOpenedWith(initialQuery);
+    setTab('ingredients');
+    setSuggesting(false);
+    setQuery(initialQuery);
+  } else if (!visible && openedWith) {
+    setOpenedWith(null);
+  }
 
   const q = normalizeSearch(query);
   const ingredients = useMemo(() => catalog.filter((i) => !q || normalizeSearch(i.name).includes(q)), [catalog, q]);

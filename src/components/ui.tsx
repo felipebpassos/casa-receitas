@@ -30,6 +30,7 @@ export function Button({
   loading,
   disabled,
   style,
+  tint,
 }: {
   title: string;
   onPress: () => void;
@@ -38,8 +39,11 @@ export function Button({
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Troca a cor da marca (ex.: oliva do Preparo) nas variantes primary, secondary e ghost. */
+  tint?: string;
 }) {
-  const v = buttonVariants[variant];
+  const base = buttonVariants[variant];
+  const v = tint ? tintVariant(base, tint) : base;
   return (
     <Pressable
       onPress={onPress}
@@ -61,6 +65,12 @@ export function Button({
       )}
     </Pressable>
   );
+}
+
+/** Variante com a cor da marca trocada por outra. */
+function tintVariant(v: { bg: string; fg: string; border: string }, tint: string) {
+  const swap = (c: string) => (c === colors.primary ? tint : c);
+  return { bg: swap(v.bg), fg: swap(v.fg), border: swap(v.border) };
 }
 
 const buttonVariants = {
@@ -289,7 +299,7 @@ const TOGGLE = { width: 52, height: 32, thumb: 26, pad: 3 };
  * (o Switch nativo quase some no fundo claro, principalmente na web).
  * Sem `onChange` ele é só visual: use dentro de uma linha inteira clicável.
  */
-export function Toggle({ value, onChange }: { value: boolean; onChange?: (v: boolean) => void }) {
+export function Toggle({ value, onChange, tint = colors.primary }: { value: boolean; onChange?: (v: boolean) => void; tint?: string }) {
   const [anim] = useState(() => new Animated.Value(value ? 1 : 0));
   useEffect(() => {
     Animated.timing(anim, { toValue: value ? 1 : 0, duration: 160, useNativeDriver: false }).start();
@@ -299,7 +309,7 @@ export function Toggle({ value, onChange }: { value: boolean; onChange?: (v: boo
     <Animated.View
       style={[
         styles.toggleTrack,
-        { backgroundColor: anim.interpolate({ inputRange: [0, 1], outputRange: [colors.toggleOff, colors.primary] }) },
+        { backgroundColor: anim.interpolate({ inputRange: [0, 1], outputRange: [colors.toggleOff, tint] }) },
       ]}
     >
       <Animated.View
@@ -337,14 +347,17 @@ export function Chip({
   selected,
   onPress,
   onRemove,
+  tint,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
   onRemove?: () => void;
+  /** Cor do chip selecionado (padrão: cor da marca). */
+  tint?: string;
 }) {
   return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipSelected]}>
+    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipSelected, selected && !!tint && { backgroundColor: tint, borderColor: tint }]}>
       <Text style={[styles.chipText, selected && styles.chipTextSelected]} numberOfLines={1}>
         {label}
       </Text>

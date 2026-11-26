@@ -93,9 +93,10 @@ export default function RecipesScreen() {
       <NewRecipeDialog
         visible={creating}
         onClose={() => setCreating(false)}
-        onSelect={(kind) => {
+        onSelect={(kind, method) => {
           setCreating(false);
-          router.push({ pathname: '/recipe/new', params: { kind } });
+          if (method === 'manual') router.push({ pathname: '/recipe/new', params: { kind } });
+          else router.push({ pathname: '/recipe/import', params: { kind, mode: method === 'ai' ? 'idea' : 'social' } });
         }}
       />
     </View>

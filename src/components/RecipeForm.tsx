@@ -9,6 +9,7 @@ import { newId, nowIso } from '@/lib/ids';
 import { loadLastPublish, saveLastPublish } from '@/lib/publishPreference';
 import { sanitizeRichText } from '@/lib/richText';
 import { allowedSubRecipes, UNITS } from '@/lib/shopping';
+import type { ImportDraft, UnmatchedItem } from '@/lib/recipeImport';
 import { PLATFORM_LABEL, parseSource } from '@/lib/source';
 import type { Ingredient, Recipe, RecipeKind } from '@/lib/types';
 import { NO_QUANTITY_UNIT, parseQuantity, recipeSchema, type FieldErrors } from '@/lib/validation';
@@ -56,26 +57,36 @@ const toRows = (recipe: Recipe | undefined, nameOf: (r: Recipe['items'][number])
  * - Edição (`existing`): tela única, como sempre foi.
  * - Cadastro: folha em 3 etapas (nome → ingredientes e preparo → prévia e publicar).
  */
-export function RecipeForm({ existing, initialKind }: { existing?: Recipe; initialKind?: RecipeKind }) {
+export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe; initialKind?: RecipeKind; draft?: ImportDraft | null }) {
   const data = useData();
   const isEdit = !!existing;
   const isCopy = !!existing?.originRecipeId;
   // O tipo vem do "+" ao criar e não muda depois.
-  const [kind] = useState<RecipeKind>(() => existing?.kind ?? initialKind ?? 'RECIPE');
+  const [kind] = useState<RecipeKind>(() => existing?.kind ?? draft?.kind ?? initialKind ?? 'RECIPE');
   const meta = KIND[kind];
   const isPrep = kind === 'PREP';
 
   const [recipeId] = useState(() => existing?.id ?? newId());
-  const [name, setName] = useState(existing?.name ?? '');
-  const [description, setDescription] = useState(existing?.description ?? '');
+  const [name, setName] = useState(existing?.name ?? draft?.name ?? '');
+  const [description, setDescription] = useState(existing?.description ?? draft?.description ?? '');
   // Receitas antigas (texto puro) já abrem convertidas em HTML no editor.
-  const [initialPreparation] = useState(() => sanitizeRichText(existing?.preparation));
+  const [initialPreparation] = useState(() => sanitizeRichText(existing ? existing.preparation : draft?.preparation));
   const [preparation, setPreparation] = useState(initialPreparation);
-  const [source, setSource] = useState(existing?.sourceUrl ?? '');
+  const [source, setSource] = useState(existing?.sourceUrl ?? draft?.sourceUrl ?? '');
   const [isPublic, setIsPublic] = useState(existing?.visibility === 'PUBLIC');
   const [rows, setRows] = useState<Row[]>(() =>
-    toRows(existing, (i) => (i.ingredientId ? data.ingredientName(i.ingredientId) : data.getRecipe(i.subRecipeId!)?.name ?? 'Receita')),
+    existing || !draft
+      ? toRows(existing, (i) => (i.ingredientId ? data.ingredientName(i.ingredientId) : data.getRecipe(i.subRecipeId!)?.name ?? 'Receita'))
+      : draft.items
+          // Preparo vindo da IA: só se ainda existir (pode ter sido apagado no meio do caminho).
+          .filter((i) => !i.subRecipeId || !!data.getRecipe(i.subRecipeId))
+          .map((i) => ({ key: newId(), ingredientId: i.ingredientId, subRecipeId: i.subRecipeId, name: i.name, quantity: i.quantity, unit: i.unit })),
   );
+  // Ingredientes da IA que não estão no catálogo: a pessoa escolhe um equivalente ou remove.
+  const [unmatched, setUnmatched] = useState<(UnmatchedItem & { key: string })[]>(() =>
+    (draft?.unmatched ?? []).map((u) => ({ ...u, key: newId() })),
+  );
+  const [replacing, setReplacing] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -118,12 +129,35 @@ export function RecipeForm({ existing, initialKind }: { existing?: Recipe; initi
 
   const addIngredient = (ingredient: Ingredient) => {
     setPicking(false);
-    const unit = ingredient.unit ?? ingredient.allowedUnits?.[0] ?? 'unidade';
-    setRows((prev) => [...prev, { key: newId(), ingredientId: ingredient.id, subRecipeId: null, name: ingredient.name, quantity: '', unit }]);
+    const defaultUnit = ingredient.unit ?? ingredient.allowedUnits?.[0] ?? 'unidade';
+    const pending = replacing ? unmatched.find((u) => u.key === replacing) : undefined;
+    setReplacing(null);
+    if (pending) {
+      // Troca um ingrediente "não encontrado" pelo do catálogo, mantendo quantidade e unidade (se valer).
+      setUnmatched((prev) => prev.filter((u) => u.key !== pending.key));
+      const allowed = ingredient.allowedUnits;
+      const unit =
+        pending.unit === NO_QUANTITY_UNIT || (pending.unit && (!allowed?.length || allowed.includes(pending.unit))) ? pending.unit : defaultUnit;
+      if (rows.some((r) => r.ingredientId === ingredient.id)) return;
+      setRows((prev) => [
+        ...prev,
+        { key: newId(), ingredientId: ingredient.id, subRecipeId: null, name: ingredient.name, quantity: unit === NO_QUANTITY_UNIT ? '' : pending.quantity, unit },
+      ]);
+      return;
+    }
+    setRows((prev) => [...prev, { key: newId(), ingredientId: ingredient.id, subRecipeId: null, name: ingredient.name, quantity: '', unit: defaultUnit }]);
+  };
+
+  const removeUnmatched = (key: string) => setUnmatched((prev) => prev.filter((u) => u.key !== key));
+  const replaceUnmatched = (key: string) => {
+    setReplacing(key);
+    setPicking(true);
   };
 
   const addSubRecipe = (recipe: Recipe) => {
     setPicking(false);
+    if (replacing) removeUnmatched(replacing);
+    setReplacing(null);
     setRows((prev) => [...prev, { key: newId(), ingredientId: null, subRecipeId: recipe.id, name: recipe.name, quantity: '', unit: null }]);
   };
 
@@ -249,6 +283,10 @@ export function RecipeForm({ existing, initialKind }: { existing?: Recipe; initi
       return;
     }
     if (step === 1 && nestedPrep()) return;
+    if (step === 1 && unmatched.length > 0) {
+      complain('Ingredientes não encontrados', 'Escolha um equivalente no catálogo ou remova os itens destacados.');
+      return;
+    }
     // A próxima etapa começa sem erros; eles voltam ao tentar avançar de novo.
     form.reset();
     haptic.step();
@@ -330,6 +368,27 @@ export function RecipeForm({ existing, initialKind }: { existing?: Recipe; initi
           );
         })}
         <FieldError message={errors.items} />
+        {unmatched.length > 0 && (
+          <View style={[styles.card, { gap: spacing.sm, borderColor: colors.warning, backgroundColor: colors.warningLight }]}>
+            <View style={styles.row}>
+              <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+              <Text style={[styles.subtitle, { flex: 1, color: colors.warning }]}>Não encontrados no catálogo</Text>
+            </View>
+            <Text style={styles.muted}>A IA citou estes itens, mas eles não estão no catálogo. Escolha um equivalente ou remova.</Text>
+            {unmatched.map((u) => (
+              <View key={u.key} style={[styles.card, styles.row, { gap: spacing.sm }]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.body}>{u.rawName}</Text>
+                  {!!(u.quantity || u.unit) && (
+                    <Text style={styles.muted}>{u.unit === NO_QUANTITY_UNIT ? NO_QUANTITY_UNIT : [u.quantity, u.unit].filter(Boolean).join(' ')}</Text>
+                  )}
+                </View>
+                <Button title="Escolher" icon="search" variant="secondary" onPress={() => replaceUnmatched(u.key)} />
+                <IconButton name="trash-outline" label={`Remover ${u.rawName}`} color={colors.danger} onPress={() => removeUnmatched(u.key)} />
+              </View>
+            ))}
+          </View>
+        )}
         <Button title={isPrep ? 'Adicionar ingrediente' : 'Adicionar ingrediente ou preparo'} icon="add" variant="secondary" onPress={() => setPicking(true)} />
       </View>
   );
@@ -371,7 +430,11 @@ export function RecipeForm({ existing, initialKind }: { existing?: Recipe; initi
   const itemPicker = (
     <ItemPicker
       visible={picking}
-      onClose={() => setPicking(false)}
+      onClose={() => {
+        setPicking(false);
+        setReplacing(null);
+      }}
+      initialQuery={replacing ? unmatched.find((u) => u.key === replacing)?.rawName : undefined}
       onPickIngredient={addIngredient}
       onPickRecipe={addSubRecipe}
       allowPreps={!isPrep}

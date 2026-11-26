@@ -1,0 +1,105 @@
+// Chamadas à IA (Edge Function import-recipe) e à cota mensal.
+import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
+import { serviceError, UserFacingError } from './errors';
+import type { AiRecipe } from './recipeImport';
+import { PLATFORM_LABEL, platformOf } from './source';
+import { isSupabaseConfigured, supabase } from './supabase';
+import type { RecipeKind } from './types';
+
+export type AiQuota = { used: number; quota: number };
+
+export type AiLevel = 'quick' | 'home' | 'chef';
+export type AiDiet = 'vegetarian' | 'vegan' | 'gluten_free' | 'lactose_free';
+
+/** Respostas das perguntas guiadas do "Com IA". */
+export type IdeaOptions = {
+  dish: string;
+  /** Ingredientes do catálogo escolhidos no "Quero ideias". */
+  pantry: string[];
+  /** Nomes dos preparos da pessoa escolhidos (só em receitas). */
+  preps: string[];
+  /** O que a pessoa procura, em texto livre. */
+  notes: string;
+  level: AiLevel;
+  diets: AiDiet[];
+};
+
+export type RecipeIdea = { name: string; description: string; minutes: number };
+
+export type AiImportInput = { mode: 'social' | 'idea'; kind: RecipeKind; url?: string; text?: string; idea?: IdeaOptions };
+
+/** O post não trouxe texto suficiente: a pessoa precisa colar a legenda. */
+export class NeedsTextError extends UserFacingError {
+  constructor(platform: string | null, prep = false) {
+    const label = platform ? PLATFORM_LABEL[platformOf(platform)] : null;
+    super(
+      label === 'Instagram'
+        ? 'O Instagram envia só o link. Copie a legenda do post e cole no campo abaixo.'
+        : `Não conseguimos ler ${prep ? 'o preparo' : 'a receita'}${label && label !== 'site' ? ` do ${label}` : ''}. Copie a legenda ou a descrição e cole no campo abaixo.`,
+      'Cole a legenda do post',
+    );
+    this.name = 'NeedsTextError';
+  }
+}
+
+/** Texto curto da cota do mês ("Restam 12 usos este mês"). */
+export function quotaText(q: AiQuota): string {
+  const left = Math.max(0, q.quota - q.used);
+  if (left === 0) return 'Você usou todos os usos de IA deste mês.';
+  return left === 1 ? 'Resta 1 uso este mês.' : `Restam ${left} usos este mês.`;
+}
+
+export async function getAiQuota(): Promise<AiQuota | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data, error, status } = await supabase.rpc('ai_quota_status');
+  if (error) throw serviceError({ ...error, status });
+  const row = (Array.isArray(data) ? data[0] : data) as AiQuota | undefined;
+  return row ? { used: row.used, quota: row.quota } : null;
+}
+
+export async function importRecipe(input: AiImportInput): Promise<{ recipe: AiRecipe; usage: AiQuota }> {
+  return invoke<{ recipe: AiRecipe; usage: AiQuota }>(input);
+}
+
+/** 3 ideias de pratos para o "Quero ideias" (não gasta a cota do mês). */
+export async function suggestRecipes(kind: RecipeKind, idea: IdeaOptions, exclude: string[] = []): Promise<RecipeIdea[]> {
+  const data = await invoke<{ ideas: RecipeIdea[] }>({ mode: 'suggest', kind, idea, exclude });
+  return data.ideas ?? [];
+}
+
+async function invoke<T>(body: Record<string, unknown>): Promise<T> {
+  if (!isSupabaseConfigured) throw new UserFacingError('A IA precisa de conexão com o servidor.', 'Indisponível', 'server');
+  const { data, error } = await supabase.functions.invoke('import-recipe', { body });
+  if (!error) return data as T;
+
+  if (error instanceof FunctionsFetchError) throw new Error('Network request failed');
+  if (error instanceof FunctionsHttpError) {
+    const res = (await (error.context as Response).json().catch(() => null)) as { error?: string; platform?: string | null; quota?: number } | null;
+    const prep = body.kind === 'PREP';
+    switch (res?.error) {
+      case 'unauthorized':
+        throw new UserFacingError('Entre na sua conta para usar a IA.', 'Faça login', 'session');
+      case 'quota_exceeded':
+        throw new UserFacingError(
+          `Você já usou as ${res.quota ?? 20} gerações com IA deste mês. A cota renova no dia 1º.`,
+          'Limite do mês atingido',
+          'rateLimit',
+        );
+      case 'needs_text':
+        throw new NeedsTextError(res.platform ?? null, prep);
+      case 'not_recipe':
+        throw new UserFacingError(
+          `Não encontramos ${prep ? 'um preparo' : 'uma receita'} nesse conteúdo. Confira o texto e tente de novo.`,
+          prep ? 'Preparo não encontrado' : 'Receita não encontrada',
+        );
+      case 'busy':
+        throw new UserFacingError('A IA está muito ocupada agora. Tente de novo em alguns minutos.', 'IA ocupada', 'rateLimit');
+      case 'suggest_limit':
+        throw new UserFacingError(`Você já pediu muitas ideias hoje. Tente amanhã ou volte e digite o nome d${prep ? 'o preparo' : 'o prato'}.`, 'Limite de ideias do dia', 'rateLimit');
+      case 'bad_request':
+        throw new UserFacingError('Confira o link ou o texto e tente de novo.', 'Confira os dados');
+    }
+    throw serviceError({ message: error.message, status: (error.context as Response).status });
+  }
+  throw error;
+}

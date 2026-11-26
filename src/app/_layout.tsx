@@ -77,6 +77,7 @@ function Gate() {
       <Stack.Screen name="recipe/[id]" options={SHEET_OPTIONS} />
       <Stack.Screen name="recipe/form" options={SHEET_OPTIONS} />
       <Stack.Screen name="recipe/new" options={SHEET_OPTIONS} />
+      <Stack.Screen name="recipe/import" options={SHEET_OPTIONS} />
       <Stack.Screen name="user/[id]" options={{ title: 'Perfil', headerShown: false }} />
       <Stack.Screen name="follows" options={{ title: 'Conexões' }} />
       <Stack.Screen name="account" options={{ title: 'Conta', presentation: 'modal' }} />

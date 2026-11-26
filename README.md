@@ -84,6 +84,21 @@ O login abre o navegador, passa pelo Google e volta para o app (funciona no Expo
 
 Os destinos de retorno do app (`receitasdecasa://**`, `exp://**`, `http://localhost:8081/**`) já estão liberados em `additional_redirect_urls`.
 
+### Receitas com IA (opcional)
+
+"Com IA" e "Importar de rede social" (no **+**, depois de escolher Receita ou Preparo) chamam a Edge Function `supabase/functions/import-recipe`. Ela exige login, respeita a cota mensal (`public.ai_quota_*`, 20 usos) e usa provedores com plano gratuito: Gemini primeiro e Groq como reserva quando der limite.
+
+O "Com IA" faz perguntas guiadas: prato em mente (nível Rápido / Padrão / Elaborado e restrições), "Quero ideias" (ingredientes do catálogo, preparos já salvos e um texto opcional, tudo opcional; 3 sugestões para escolher — os preparos usados entram na receita como subreceitas) ou "Descrever para a IA" (pedido livre ou receita colada). Pedir ideias não gasta a cota do mês, mas tem limite diário próprio (`public.ai_suggest_*`, 10 por dia); só a receita completa gasta 1 uso.
+
+1. Crie as chaves: [Google AI Studio](https://aistudio.google.com/) (Gemini), [console.groq.com](https://console.groq.com/) (Groq) e, opcional, uma chave da **YouTube Data API v3** no Google Cloud (sem ela, do YouTube só vem o título).
+2. Copie `supabase/functions/.env.example` para `supabase/functions/.env` e preencha.
+3. Local: `npm run db:start` e depois `npx supabase functions serve --env-file supabase/functions/.env`.
+4. Nuvem: `npx supabase secrets set --env-file supabase/functions/.env` e `npx supabase functions deploy import-recipe`.
+
+A ordem e os modelos ficam em `AI_PROVIDERS` (`provedor:modelo`, separados por vírgula; padrão em `providers.ts`). Confira se os IDs dos modelos ainda existem e continuam no plano gratuito. No plano grátis do Gemini, o texto enviado pode ser usado para treinar os modelos do Google: o app envia só o texto do post ou a ideia, e isso precisa constar na política de privacidade.
+
+**Compartilhar com o app** (YouTube, TikTok e Instagram → Receitas de Casa) usa o `expo-sharing` (experimental) e **não funciona no Expo Go**: gere um development build (`npx eas-cli@latest build -p android --profile development`). No iOS a extensão de compartilhamento está desligada (`ios.enabled: false` no plugin do `app.json`) até o app ter um `ios.bundleIdentifier`.
+
 ### 3. Subir para o Supabase na nuvem (depois)
 
 1. Crie um projeto em <https://supabase.com> (plano gratuito).
