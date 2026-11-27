@@ -101,13 +101,11 @@ function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (kin
               </>
             ) : (
               <>
-                <View style={{ alignItems: 'center', gap: spacing.xs }}>
-                  <Text style={s.title}>Como quer criar {theOne}?</Text>
-                </View>
+                {/* Sem título: as próprias opções já dizem o que fazer. */}
                 <Option
                   icon={<MethodIcon name="sparkles" color={k.color} background={k.background} />}
-                  title="Com IA"
-                  text={`Descreva uma ideia ou cole um texto, e a IA monta ${theOne} para você revisar.`}
+                  title="Criar com IA"
+                  text={`Descreva uma ideia ou peça sugestões, e a IA monta ${theOne} para você revisar.`}
                   extra={aiNote}
                   color={k.color}
                   background={k.background}
@@ -115,7 +113,7 @@ function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (kin
                 />
                 <Option
                   icon={<MethodIcon name="share-social" color={k.color} background={k.background} />}
-                  title="Importar de rede social"
+                  title={"Importar"}
                   text={`Compartilhe ${one} do YouTube, TikTok ou Instagram.`}
                   extra={isGuest ? 'Entre na sua conta para usar.' : 'Usa a cota da IA.'}
                   color={k.color}
@@ -124,7 +122,7 @@ function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (kin
                 />
                 <Option
                   icon={<MethodIcon name="create-outline" color={k.color} background={k.background} />}
-                  title="Manual"
+                  title="Criar manualmente"
                   text={`Preencha você mesmo os ingredientes e o modo de preparo d${k.the}.`}
                   color={k.color}
                   background={k.background}

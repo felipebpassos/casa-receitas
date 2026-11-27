@@ -13,12 +13,17 @@ export type AiDiet = 'vegetarian' | 'vegan' | 'gluten_free' | 'lactose_free';
 
 /** Respostas das perguntas guiadas do "Com IA". */
 export type IdeaOptions = {
+  /**
+   * Caminho do wizard. "dish" (Tenho em mente): os ingredientes escolhidos entram no prato.
+   * "suggest" (Quero ideias): as ideias se baseiam no que a pessoa tem.
+   */
+  goal: 'dish' | 'suggest';
   dish: string;
-  /** Ingredientes do catálogo escolhidos no "Quero ideias". */
+  /** Ingredientes do catálogo escolhidos. */
   pantry: string[];
   /** Nomes dos preparos da pessoa escolhidos (só em receitas). */
   preps: string[];
-  /** O que a pessoa procura, em texto livre. */
+  /** Detalhes ("Tenho em mente") ou o que a pessoa procura ("Quero ideias"), em texto livre. */
   notes: string;
   level: AiLevel;
   diets: AiDiet[];

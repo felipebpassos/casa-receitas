@@ -17,6 +17,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { RecipeKind } from '@/lib/types';
 import { KIND, KindIcon } from './RecipeKind';
 import { colors, fonts, radius, spacing } from './theme';
@@ -88,6 +89,8 @@ export function Sheet({
   anim,
   kind,
   title,
+  titleNote,
+  subtitle,
   onClose,
   onBack,
   closeButton = true,
@@ -96,7 +99,9 @@ export function Sheet({
   footer,
   overlay,
   scrollRef,
+  icon,
   animateIcon,
+  iconTwinkle,
   step = 0,
   direction = 1,
   shakeSignal = 0,
@@ -106,6 +111,10 @@ export function Sheet({
   /** Tipo da receita: ícone do cabeçalho e cor das bolhas. Sem tipo, sem ícone. */
   kind?: RecipeKind;
   title: string;
+  /** Complemento ao lado do título, menor e mais claro (ex.: "(opcional)"). */
+  titleNote?: string;
+  /** Linha menor logo embaixo do título, ao lado do ícone (ex.: autoria e data). */
+  subtitle?: ReactNode;
   onClose: () => void;
   /** Mostra a seta de voltar no lugar do ícone do tipo. */
   onBack?: () => void;
@@ -119,8 +128,12 @@ export function Sheet({
   /** Camada por cima de tudo (ex.: comemoração ao salvar). */
   overlay?: ReactNode;
   scrollRef?: Ref<ScrollViewInstance>;
-  /** Ícone do tipo "pula" e balança ao abrir. */
+  /** Ícone do cabeçalho no lugar do ícone do tipo (ex.: sparkles no "Criar com IA"), na cor do tipo. */
+  icon?: ComponentProps<typeof Ionicons>['name'];
+  /** Ícone do cabeçalho "pula" e balança ao abrir. */
   animateIcon?: boolean;
+  /** Ícone do cabeçalho dá uma piscadinha de tempos em tempos (parado com "Reduzir movimento"). */
+  iconTwinkle?: boolean;
   /** Muda a cada etapa: dispara a transição do conteúdo. */
   step?: number;
   /** 1 = avançando (entra pela direita), -1 = voltando. */
@@ -137,6 +150,26 @@ export function Sheet({
   // Valores guardados: ao voltar para a etapa 1 o ícone remonta, mas não anima de novo.
   const [iconPop] = useState(() => new Animated.Value(animateIcon ? 0 : 1));
   const [iconWiggle] = useState(() => new Animated.Value(0));
+  const [twinkle] = useState(() => new Animated.Value(0));
+  const reducedMotion = useReducedMotion();
+  const showIcon = !onBack && (!!icon || !!kind);
+
+  // Piscadinha: cresce e gira um pouco, volta com um balanço, espera e repete.
+  useEffect(() => {
+    if (!iconTwinkle || !showIcon || reducedMotion) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(2800),
+        Animated.timing(twinkle, { toValue: 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver }),
+        Animated.spring(twinkle, { toValue: 0, friction: 4, tension: 120, useNativeDriver }),
+      ]),
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+      twinkle.setValue(0);
+    };
+  }, [iconTwinkle, showIcon, reducedMotion, twinkle]);
 
   useEffect(() => {
     if (!animateIcon) return;
@@ -212,7 +245,12 @@ export function Sheet({
       </Animated.View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.kav} pointerEvents="box-none">
-        <Animated.View accessibilityViewIsModal style={[s.sheet, { height: sheetHeight, transform: [{ translateY }] }]}>
+        {/* Gesto de "voltar" do leitor de tela fecha (útil quando não há o X). */}
+        <Animated.View
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          style={[s.sheet, { height: sheetHeight, transform: [{ translateY }] }]}
+        >
           {/* Bolhas decorativas na cor do tipo */}
           <View pointerEvents="none" style={[s.blob, { backgroundColor: blobLight, width: 180, height: 180, top: -90, right: -50 }]} />
           <View pointerEvents="none" style={[s.blob, { backgroundColor: blobLight, width: 70, height: 70, top: 28, right: 110, opacity: 0.6 }]} />
@@ -226,19 +264,32 @@ export function Sheet({
           <View style={s.header}>
             {onBack ? (
               <SheetButton icon="arrow-back" label="Voltar" onPress={onBack} />
-            ) : kind ? (
+            ) : showIcon ? (
               <Animated.View
                 style={{
-                  transform: [{ scale: iconPop }, { rotate: iconWiggle.interpolate({ inputRange: [-1, 1], outputRange: ['-12deg', '12deg'] }) }],
+                  transform: [
+                    { scale: iconPop },
+                    { scale: twinkle.interpolate({ inputRange: [0, 1], outputRange: [1, 1.15] }) },
+                    { rotate: iconWiggle.interpolate({ inputRange: [-1, 1], outputRange: ['-12deg', '12deg'] }) },
+                    { rotate: twinkle.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-14deg'] }) },
+                  ],
                 }}
               >
-                <KindIcon kind={kind} size={40} />
+                {icon ? (
+                  <View style={[s.headerIcon, { backgroundColor: k?.background ?? colors.primaryLight }]}>
+                    <Ionicons name={icon} size={20} color={k?.color ?? colors.primary} />
+                  </View>
+                ) : kind ? (
+                  <KindIcon kind={kind} size={40} />
+                ) : null}
               </Animated.View>
             ) : null}
             <Animated.View style={[{ flex: 1 }, titleStyle]}>
               <Text style={s.title} numberOfLines={2}>
                 {title}
+                {titleNote ? <Text style={s.titleNote}> {titleNote}</Text> : null}
               </Text>
+              {subtitle ? <View style={s.subtitle}>{subtitle}</View> : null}
             </Animated.View>
             {headerRight}
             {closeButton && <SheetButton icon="close" label="Fechar" onPress={onClose} />}
@@ -292,6 +343,9 @@ const s = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   title: { fontFamily: fonts.serifSemiBold, fontSize: 21, color: colors.text, marginLeft: spacing.xs },
+  titleNote: { fontFamily: fonts.serif, fontSize: 15, color: colors.muted },
+  subtitle: { marginLeft: spacing.xs, marginTop: 2 },
+  headerIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   round: {
     width: 40,
     height: 40,

@@ -28,8 +28,10 @@ export function UsernameInput({ value, onChangeText, invalid, onSubmitEditing, a
         value={value}
         onChangeText={(t) => onChangeText(normalizeUsername(t))}
         placeholder="seu.usuario"
+        // Teclado em minúsculas (e o texto já é convertido por normalizeUsername).
         autoCapitalize="none"
         autoCorrect={false}
+        spellCheck={false}
         autoComplete="username"
         maxLength={20}
         invalid={invalid}

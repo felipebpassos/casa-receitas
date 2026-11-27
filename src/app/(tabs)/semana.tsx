@@ -19,11 +19,13 @@ export default function WeekScreen() {
   const weekEnd = addDays(weekStart, 6);
   const plans = useMemo(() => data.mealPlans.filter((p) => p.date >= weekStart && p.date <= weekEnd), [data.mealPlans, weekStart, weekEnd]);
   const items = useMemo(() => shoppingItems(plans.map((p) => ({ recipeId: p.recipeId, date: p.date })), data.needsContext), [plans, data.needsContext]);
+  // Dias com receitas planejadas (de qualquer semana): pontinho no calendário.
+  const plannedDates = useMemo(() => new Set(data.mealPlans.map((p) => p.date)), [data.mealPlans]);
 
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
-        <WeekNavigator weekStart={weekStart} onChange={setWeekStart} />
+        <WeekNavigator weekStart={weekStart} onChange={setWeekStart} markedDates={plannedDates} />
 
         {/* Plano da semana */}
         <View style={[styles.card, { padding: 0 }]}>

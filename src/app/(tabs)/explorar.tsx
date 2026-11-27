@@ -269,7 +269,7 @@ function RecipeResults({ query, kind }: { query: string; kind: KindFilter }) {
           <EmptyState icon="bookmark-outline" title={text.allSaved} subtitle={text.allSavedHint} />
         ) : (
           <EmptyState
-            icon={kind === 'ALL' ? 'compass-outline' : KIND[kind].icon}
+            icon={kind === 'ALL' ? 'search-outline' : KIND[kind].icon}
             title={query ? text.notFound : text.nonePublished}
             subtitle={query ? undefined : 'Em breve, novidades por aqui.'}
           />

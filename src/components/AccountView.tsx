@@ -181,10 +181,15 @@ function SignInForm({ onSignedIn, onSignedUp }: { onSignedIn: () => void; onSign
       <Field label="E-mail" error={errors.email}>
         <Input
           value={email}
-          onChangeText={setEmail}
+          // Sempre minúsculo, mesmo que o teclado comece com maiúscula.
+          onChangeText={(t) => setEmail(t.toLowerCase())}
           placeholder="seu@email.com"
           keyboardType="email-address"
+          inputMode="email"
+          textContentType="emailAddress"
           autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
           autoComplete="email"
           invalid={!!errors.email}
         />

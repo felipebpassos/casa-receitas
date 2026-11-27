@@ -5,12 +5,10 @@ import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import {
-  DietStep,
+  DetailsStep,
+  detailsQuestion,
   GoalStep,
-  IdeasInputStep,
   IdeasStep,
-  LevelStep,
-  Progress,
   stepsFor,
   WizardTint,
   type Goal,
@@ -33,6 +31,8 @@ import {
   type IdeaOptions,
   type RecipeIdea,
 } from "@/lib/aiImport";
+import { classifyDishInput } from "@/lib/aiInput";
+import { UserFacingError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { setImportDraft } from "@/lib/importDraft";
 import {
@@ -107,8 +107,9 @@ function useAiQuota(isGuest: boolean) {
     };
   }, [isGuest]);
   const remaining = quota ? Math.max(0, quota.quota - quota.used) : null;
-  const text = quota ? quotaText(quota) : null;
-  return { setQuota, outOfQuota: remaining === 0, text };
+  // Segunda linha dos botões que gastam a cota ("Restam 12 usos este mês"), sem ponto final.
+  const note = quota ? quotaText(quota).replace(/\.$/, "") : null;
+  return { setQuota, outOfQuota: remaining === 0, note };
 }
 
 /** Abre o cadastro preenchido com a receita da IA. */
@@ -141,7 +142,6 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
 
   const [goal, setGoal] = useState<Goal | null>(null);
   const [dish, setDish] = useState("");
-  const [text, setText] = useState("");
   const [ingredients, setIngredients] = useState<string[]>([]);
   const [prepIds, setPrepIds] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
@@ -166,16 +166,13 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     [data.recipes, kind],
   );
   const suggest = goal === "suggest";
-  const chosenPreps: DraftPrep[] = suggest
-    ? allPreps
-        .filter((p) => prepIds.includes(p.id))
-        .map((p) => ({ id: p.id, name: p.name }))
-    : [];
+  const chosenPreps: DraftPrep[] = allPreps
+    .filter((p) => prepIds.includes(p.id))
+    .map((p) => ({ id: p.id, name: p.name }));
 
   const steps = stepsFor(goal);
   const step = steps[index] ?? "goal";
   const busy = generating || suggesting;
-  const isLast = index === steps.length - 1 || step === "diets";
 
   const go = (next: number) => {
     if (busy || next === index) return;
@@ -184,30 +181,47 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     haptic.step();
   };
 
+  // Voltando à primeira tela, nenhum card fica marcado (eles avançam no toque).
+  // O que já foi preenchido (prato, ingredientes...) continua guardado.
+  const back = () => {
+    if (index === 1) setGoal(null);
+    go(index - 1);
+  };
+
   const options = (dishName: string): IdeaOptions => ({
+    goal: suggest ? "suggest" : "dish",
     dish: dishName,
-    pantry: suggest ? ingredients : [],
+    pantry: ingredients,
     preps: chosenPreps.map((p) => p.name),
+    // No "Tenho em mente" os detalhes vão junto com o nome do prato.
     notes: suggest ? notes.trim() : "",
     level,
     diets,
   });
 
-  const generate = async (input: { text?: string; idea?: IdeaOptions }) => {
+  /** Pedido guiado (idea), receita colada (text) ou link (social, com o texto colado junto). */
+  const generate = async (
+    input: Omit<Parameters<typeof importRecipe>[0], "kind">,
+  ) => {
     setGenerating(true);
     try {
-      const { recipe, usage } = await importRecipe({
-        mode: "idea",
-        kind,
-        ...input,
-      });
+      const { recipe, usage } = await importRecipe({ kind, ...input });
       quota.setQuota(usage);
-      openDraft(sheet, recipe, kind, chosenPreps);
+      // Preparos só entram vinculados quando a IA soube deles (pedido guiado).
+      openDraft(sheet, recipe, kind, input.idea ? chosenPreps : []);
     } catch (e) {
       haptic.warning();
-      toast.error(e, {
-        title: `Não foi possível gerar ${KIND[kind].the}`,
-      });
+      if (e instanceof NeedsTextError) {
+        // O texto vai neste mesmo campo, junto com o link.
+        toast.error(
+          new UserFacingError(
+            `Não deu para ler ${KIND[kind].the} só pelo link. Cole o texto (ou a legenda do post) junto com o link.`,
+            "Cole o texto junto",
+          ),
+        );
+      } else {
+        toast.error(e, { title: `Não foi possível gerar ${KIND[kind].the}` });
+      }
     } finally {
       setGenerating(false);
     }
@@ -230,13 +244,14 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     }
   };
 
+  // Os dois caminhos avançam no toque.
   const chooseGoal = (g: Goal) => {
     if (busy) return;
     setGoal(g);
-    haptic.tap();
+    go(1);
   };
 
-  // Escolher uma opção só marca; quem avança é o botão do rodapé.
+  // Nível e ideias: escolher só marca; quem avança é o botão do rodapé.
   const chooseLevel = (l: AiLevel) => {
     setLevel(l);
     haptic.tap();
@@ -248,7 +263,14 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   };
 
   const finish = () => {
-    if (goal === "dish") return generate({ idea: options(dish.trim()) });
+    if (goal === "dish") {
+      const input = classifyDishInput(dish);
+      if (input.mode === "link")
+        return generate({ mode: "social", url: input.url, text: input.text });
+      if (input.mode === "paste")
+        return generate({ mode: "idea", text: input.text });
+      return generate({ mode: "idea", idea: options(input.text) });
+    }
     go(index + 1);
     void loadIdeas(false);
   };
@@ -256,6 +278,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   const generateIdea = () =>
     chosenIdea &&
     generate({
+      mode: "idea",
       idea: options(
         `${chosenIdea.name} (${chosenIdea.description})`.slice(0, 200),
       ),
@@ -266,51 +289,10 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     : (() => {
         switch (step) {
           case "goal":
-            if (goal === "free")
-              return (
-                <Button
-                  tint={KIND[kind].color}
-                  title={
-                    generating
-                      ? `Montando ${KIND[kind].the}...`
-                      : `Gerar ${KIND[kind].noun}`
-                  }
-                  icon="sparkles"
-                  loading={generating}
-                  disabled={quota.outOfQuota || text.trim().length < 3}
-                  onPress={() => generate({ text: text.trim() })}
-                />
-              );
-            if (goal)
-              return (
-                <Button
-                  tint={KIND[kind].color}
-                  title="Continuar"
-                  icon="arrow-forward"
-                  disabled={goal === "dish" && dish.trim().length < 2}
-                  onPress={() => go(1)}
-                />
-              );
+            // Os dois caminhos avançam ao tocar no card: sem botão aqui.
             return null;
-          case "ingredients":
-            return (
-              <Button
-                tint={KIND[kind].color}
-                title="Continuar"
-                icon="arrow-forward"
-                onPress={() => go(index + 1)}
-              />
-            );
-          case "level":
-            return (
-              <Button
-                tint={KIND[kind].color}
-                title="Continuar"
-                icon="arrow-forward"
-                onPress={() => go(index + 1)}
-              />
-            );
-          case "diets":
+          case "details":
+            // "Tenho em mente" já gera; "Quero ideias" vai para as sugestões.
             return (
               <Button
                 tint={KIND[kind].color}
@@ -323,7 +305,12 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
                 }
                 icon="sparkles"
                 loading={generating}
-                disabled={quota.outOfQuota}
+                // Só gerar a receita gasta a cota do mês (pedir ideias não).
+                subtitle={goal === "dish" ? quota.note : null}
+                // "Tenho em mente" precisa do prato; no "Quero ideias" tudo é opcional.
+                disabled={
+                  quota.outOfQuota || (goal === "dish" && dish.trim().length < 2)
+                }
                 onPress={finish}
               />
             );
@@ -340,6 +327,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
                     }
                     icon="sparkles"
                     loading={generating}
+                    subtitle={quota.note}
                     disabled={!chosenIdea || suggesting || quota.outOfQuota}
                     onPress={generateIdea}
                   />
@@ -358,13 +346,24 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
         }
       })();
 
+  // Na tela única, a pergunta do campo de texto vai para o topo, ao lado do voltar.
+  const question =
+    step === "details" ? detailsQuestion(suggest ? "suggest" : "dish") : null;
+
   return (
     <Sheet
       anim={sheet.anim}
       kind={kind}
-      title="Criar com IA"
+      title={question?.title ?? "Criar com IA"}
+      titleNote={question?.optional ? "(opcional)" : undefined}
+      // Símbolo de IA (o mesmo do botão "Com IA"), na cor do tipo.
+      icon="sparkles"
+      animateIcon
+      iconTwinkle
+      // Sem o X: fecha deslizando a folha para baixo (ou tocando fora).
+      closeButton={false}
       onClose={sheet.dismiss}
-      onBack={index > 0 && !busy ? () => go(index - 1) : undefined}
+      onBack={index > 0 && !busy ? back : undefined}
       swipeToClose={!busy}
       step={index}
       direction={direction}
@@ -374,22 +373,12 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
         <LoginCard />
       ) : (
         <WizardTint kind={kind}>
-          <Progress index={index} count={steps.length} />
           {step === "goal" && (
-            <GoalStep
-              kind={kind}
-              goal={goal}
-              onGoal={chooseGoal}
-              dish={dish}
-              onDish={setDish}
-              text={text}
-              onText={setText}
-              onSubmitDish={() => dish.trim().length >= 2 && go(1)}
-              disabled={busy}
-            />
+            <GoalStep kind={kind} goal={goal} onGoal={chooseGoal} />
           )}
-          {step === "ingredients" && (
-            <IdeasInputStep
+          {step === "details" && (
+            <DetailsStep
+              goal={suggest ? "suggest" : "dish"}
               kind={kind}
               catalog={data.catalog}
               ingredients={ingredients}
@@ -397,14 +386,14 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
               preps={allPreps}
               selectedPreps={prepIds}
               onPreps={setPrepIds}
-              notes={notes}
-              onNotes={setNotes}
+              text={suggest ? notes : dish}
+              onText={suggest ? setNotes : setDish}
+              level={level}
+              onLevel={chooseLevel}
+              diets={diets}
+              onDiets={setDiets}
             />
           )}
-          {step === "level" && (
-            <LevelStep kind={kind} value={level} onChange={chooseLevel} />
-          )}
-          {step === "diets" && <DietStep value={diets} onChange={setDiets} />}
           {step === "ideas" && (
             <IdeasStep
               kind={kind}
@@ -414,9 +403,6 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
               generating={generating}
               onSelect={chooseIdea}
             />
-          )}
-          {(isLast || goal === "free") && !!quota.text && (
-            <Text style={styles.muted}>{quota.text}</Text>
           )}
         </WizardTint>
       )}
@@ -520,7 +506,6 @@ function SocialImport({
     ? `Importar ${KIND[kind].noun}`
     : "Importar de rede social";
   const showInstructions = !shared;
-  const quotaNote = quota.text;
 
   const footer = data.isGuest ? null : showInstructions ? (
     <Button title="Entendi" onPress={sheet.dismiss} tint={KIND[kind].color} />
@@ -533,6 +518,7 @@ function SocialImport({
       icon="sparkles"
       onPress={() => generate()}
       loading={loading}
+      subtitle={quota.note}
       disabled={outOfQuota}
     />
   );
@@ -630,7 +616,6 @@ function SocialImport({
 
           <Text style={styles.muted}>
             A IA monta {KIND[kind].the} e você revisa tudo antes de salvar.
-            {quotaNote ? ` ${quotaNote}` : ""}
           </Text>
         </>
       )}

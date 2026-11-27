@@ -15,7 +15,7 @@ import { ErrorView } from '@/components/ErrorState';
 import { toast } from '@/components/Toast';
 import { Button, EmptyState, Loading, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
-import { formatDate, formatShort, weekdayName } from '@/lib/dates';
+import { formatShort, weekdayName } from '@/lib/dates';
 import { UserFacingError } from '@/lib/errors';
 import { getOriginAuthor, getPublicRecipeTree, originOf, publicCopyUses } from '@/lib/publicLibrary';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -239,6 +239,9 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
         anim={sheet.anim}
         kind={recipe.kind}
         title={recipe.name}
+        subtitle={
+          <RecipeMeta author={isOwn ? null : author} authorId={authorId} />
+        }
         onClose={sheet.dismiss}
         closeButton={false}
         headerRight={headerRight}
@@ -256,19 +259,8 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
           </>
         }
       >
-        <RecipeMeta
-          author={isOwn ? null : author}
-          authorId={authorId}
-          // Cópia é uma versão fixa: não acompanha edições do original.
-          date={`${recipe.originRecipeId ? 'Versão de' : 'Em'} ${formatDate(recipe.createdAt)}`}
-        />
-        {/* Divisória entre as informações (autor, data) e o conteúdo */}
-        <View style={styles.separator} />
-        {recipe.description ? (
-          <Section title="Descrição">
-            <Text style={styles.body}>{recipe.description}</Text>
-          </Section>
-        ) : null}
+        {/* Descrição direto, sem título: autoria e data ficam no cabeçalho. */}
+        {recipe.description ? <Text style={styles.body}>{recipe.description}</Text> : null}
 
         {/* Ingredientes: botão que abre o modal com os da receita e, em seguida, os preparos (clicáveis) */}
         {recipe.items.length > 0 && (
@@ -365,46 +357,28 @@ function recipeShareText(recipe: Recipe, ctx: NeedsContext, link: string | null)
 }
 
 /**
- * Linha de informações no topo do conteúdo: autoria ("Criado por mim" ou "Criado por fulano", que abre
- * o perfil público) e data em que entrou no caderno.
+ * Autoria embaixo do título: "Criado por fulano" ("Criado por mim" nas próprias).
+ * O nome de outra pessoa abre o perfil público.
  */
-function RecipeMeta({ author, authorId, date }: { author: string | null; authorId: string | null; date: string }) {
-  const authorLabel = `Criado por ${author ?? 'mim'}`;
+function RecipeMeta({ author, authorId }: { author: string | null; authorId: string | null }) {
   return (
-    <View style={[styles.row, { flexWrap: 'wrap', columnGap: spacing.lg, rowGap: spacing.xs }]}>
-      {authorId ? (
-        <Pressable
+    <Text style={local.metaText} numberOfLines={2}>
+      Criado por{' '}
+      {author && authorId ? (
+        // Só o nome tem cara de link.
+        <Text
+          style={{ color: colors.primary }}
           onPress={() => router.push({ pathname: '/user/[id]', params: { id: authorId } })}
           accessibilityRole="link"
-          accessibilityLabel={`${authorLabel}. Ver perfil`}
-          hitSlop={8}
-          style={({ pressed }) => [styles.row, local.meta, { flexShrink: 1 }, pressed && { opacity: 0.6 }]}
+          accessibilityHint="Abre o perfil"
+          suppressHighlighting={false}
         >
-          <Ionicons name="person-outline" size={16} color={colors.muted} />
-          {/* Só o nome tem cara de link; "Criado por" e o ícone ficam neutros. */}
-          <Text style={local.metaText} numberOfLines={1}>
-            {author ? (
-              <>
-                Criado por <Text style={{ color: colors.primary }}>{author}</Text>
-              </>
-            ) : (
-              authorLabel
-            )}
-          </Text>
-        </Pressable>
+          {author}
+        </Text>
       ) : (
-        <View style={[styles.row, local.meta, { flexShrink: 1 }]}>
-          <Ionicons name="person-outline" size={16} color={colors.muted} />
-          <Text style={local.metaText} numberOfLines={1}>
-            {authorLabel}
-          </Text>
-        </View>
+        (author ?? 'mim')
       )}
-      <View style={[styles.row, local.meta]} accessibilityLabel={date}>
-        <Ionicons name="calendar-outline" size={16} color={colors.muted} />
-        <Text style={local.metaText}>{date}</Text>
-      </View>
-    </View>
+    </Text>
   );
 }
 
@@ -435,8 +409,7 @@ function IngredientsButton({ count, onPress }: { count: number; onPress: () => v
 }
 
 const local = StyleSheet.create({
-  meta: { gap: spacing.xs },
-  metaText: { fontSize: 14, color: colors.muted, fontWeight: '500' },
+  metaText: { fontSize: 13, color: colors.muted, fontWeight: '500' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
   qty: { fontSize: 14, color: colors.muted, fontWeight: '600' },
   countCircle: {

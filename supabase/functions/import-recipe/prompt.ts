@@ -29,12 +29,17 @@ export const DIETS: Diet[] = ['vegetarian', 'vegan', 'gluten_free', 'lactose_fre
 
 /** Respostas das perguntas guiadas do "Com IA". */
 export type IdeaOptions = {
+  /**
+   * Caminho do wizard. "dish" (Tenho em mente): o prato já está definido e os ingredientes
+   * escolhidos entram nele. "suggest" (Quero ideias): tudo se baseia no que a pessoa tem.
+   */
+  goal: 'dish' | 'suggest';
   dish: string;
   pantry: string[];
   pantryOnly: boolean;
   /** Nomes de preparos já salvos pela pessoa (só em receitas). */
   preps: string[];
-  /** O que a pessoa procura, em texto livre. */
+  /** Detalhes do prato ("dish") ou o que a pessoa procura ("suggest"), em texto livre. */
   notes: string;
   level: Level;
   diets: Diet[];
@@ -169,8 +174,13 @@ const whatOf = (kind: Kind) =>
 /** Pedido livre, ingredientes, preparos, nível e restrições, em blocos (comum às ideias e à receita guiada). */
 function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
   const lines: string[] = [];
-  if (idea.notes) lines.push(`O QUE A PESSOA PROCURA: ${idea.notes}`);
-  if (idea.pantry.length) {
+  // "Tenho em mente": o prato já está definido; o que a pessoa escolheu entra nele.
+  const dish = idea.goal === 'dish';
+  if (idea.notes) lines.push(`${dish ? 'DETALHES PEDIDOS' : 'O QUE A PESSOA PROCURA'}: ${idea.notes}`);
+  if (idea.pantry.length && dish) {
+    lines.push(`INGREDIENTES QUE A PESSOA QUER USAR: ${idea.pantry.join('; ')}`);
+    lines.push(`- Inclua todos esses ingredientes, junto com o que mais ${kind === 'PREP' ? 'o preparo' : 'o prato'} precisar.`);
+  } else if (idea.pantry.length) {
     lines.push(`INGREDIENTES DISPONÍVEIS: ${idea.pantry.join('; ')}`);
     lines.push(
       idea.pantryOnly
@@ -182,7 +192,7 @@ function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
   if (kind === 'RECIPE' && idea.preps.length) {
     lines.push(`PREPAROS PRONTOS DA PESSOA: ${idea.preps.join('; ')}`);
     lines.push(
-      '- Dê preferência a usar estes preparos já prontos. Ao usar um, liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto.',
+      `- ${dish ? 'Use estes preparos já prontos' : 'Dê preferência a usar estes preparos já prontos'}. Ao usar um, liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto.`,
     );
   }
   lines.push(`NÍVEL: ${LEVEL_RULE[idea.level]}`);
@@ -310,6 +320,8 @@ export function parseIdea(raw: unknown): IdeaOptions | null {
     ? [...new Set(r.preps.map((p) => str(p, 120)).filter(Boolean))].slice(0, 10)
     : [];
   return {
+    // Apps antigos não mandam: seguem com o comportamento do "Quero ideias".
+    goal: r.goal === 'dish' ? 'dish' : 'suggest',
     dish: str(r.dish, 200),
     pantry,
     pantryOnly: r.pantryOnly === true && pantry.length > 0,

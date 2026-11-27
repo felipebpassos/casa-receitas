@@ -67,3 +67,35 @@ export function weekRelativeLabel(weekStart: string): string {
   if (diffWeeks === -1) return 'Semana passada';
   return diffWeeks > 0 ? `Em ${diffWeeks} semanas` : `Há ${-diffWeeks} semanas`;
 }
+
+// ------------------------------------------------------------ calendário do mês
+
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/** Primeiro dia do mês da data ("2026-11-27" → "2026-11-01"). */
+export function startOfMonth(iso: string): string {
+  return `${iso.slice(0, 7)}-01`;
+}
+
+/** Dia 1 do mês, `months` meses depois (ou antes, se negativo). */
+export function addMonths(iso: string, months: number): string {
+  const d = parseISODate(startOfMonth(iso));
+  d.setMonth(d.getMonth() + months);
+  return toISODate(d);
+}
+
+/** "Novembro de 2026". */
+export function monthLabel(iso: string): string {
+  const d = parseISODate(iso);
+  const name = MONTHS[d.getMonth()];
+  return `${name[0].toUpperCase()}${name.slice(1)} de ${d.getFullYear()}`;
+}
+
+/** Segundas-feiras das semanas que aparecem no calendário do mês (de 4 a 6). */
+export function monthWeeks(iso: string): string[] {
+  const first = startOfMonth(iso);
+  const next = addMonths(first, 1);
+  const weeks: string[] = [];
+  for (let week = weekStartOf(first); week < next; week = addDays(week, 7)) weeks.push(week);
+  return weeks;
+}

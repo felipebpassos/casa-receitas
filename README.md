@@ -87,7 +87,11 @@ Os destinos de retorno do app (`receitasdecasa://**`, `exp://**`, `http://localh
 
 "Com IA" e "Importar de rede social" (no **+**, depois de escolher Receita ou Preparo) chamam a Edge Function `supabase/functions/import-recipe`. Ela exige login, respeita a cota mensal (`public.ai_quota_*`, 20 usos) e usa provedores com plano gratuito: Gemini primeiro e Groq como reserva quando der limite.
 
-O "Com IA" faz perguntas guiadas: prato em mente (nível Rápido / Padrão / Elaborado e restrições), "Quero ideias" (ingredientes do catálogo, preparos já salvos e um texto opcional, tudo opcional; 3 sugestões para escolher — os preparos usados entram na receita como subreceitas) ou "Descrever para a IA" (pedido livre ou receita colada). Pedir ideias não gasta a cota do mês, mas tem limite diário próprio (`public.ai_suggest_*`, 10 por dia); só a receita completa gasta 1 uso.
+O "Com IA" tem dois caminhos. Nos dois, uma tela só reúne um texto, ingredientes do catálogo e preparos já salvos (na mesma busca), o nível (Rápido / Padrão / Elaborado) e as restrições, separados por divisórias; os preparos usados entram na receita como subreceitas.
+- **Receita (ou preparo) específica:** o texto (obrigatório) pode ser um pedido (nome e, se quiser, detalhes; os ingredientes escolhidos entram no prato), uma receita colada (a IA organiza como está) ou um link (YouTube e TikTok são lidos pelo servidor; Instagram e sites precisam do texto colado junto). Com receita colada ou link, ingredientes, nível e restrições saem da tela.
+- **Quero ideias:** a IA sugere 3 opções com base nos ingredientes e no "O que procura?", e a pessoa escolhe uma.
+
+Pedir ideias não gasta a cota do mês, mas tem limite diário próprio (`public.ai_suggest_*`, 10 por dia); só a receita completa gasta 1 uso.
 
 1. Crie as chaves: [Google AI Studio](https://aistudio.google.com/) (Gemini), [console.groq.com](https://console.groq.com/) (Groq) e, opcional, uma chave da **YouTube Data API v3** no Google Cloud (sem ela, do YouTube só vem o título).
 2. Copie `supabase/functions/.env.example` para `supabase/functions/.env` e preencha.

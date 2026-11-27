@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { NewRecipeDialog } from '@/components/NewRecipeDialog';
 import { RecipeListItem } from '@/components/RecipeListItem';
 import { KIND } from '@/components/RecipeKind';
@@ -47,7 +47,17 @@ export default function RecipesScreen() {
     ),
   );
 
+  const { isGuest } = useData();
   const list = useFilteredRecipes(query, filters);
+  // Primeiro as próprias, depois as salvas de outras pessoas. Grupo vazio não aparece.
+  const sections = useMemo(
+    () =>
+      [
+        { key: 'MINE', title: 'Minhas', data: list.filter((r) => !r.originRecipeId) },
+        { key: 'SAVED', title: 'Salvas', data: list.filter((r) => !!r.originRecipeId) },
+      ].filter((s) => s.data.length > 0),
+    [list],
+  );
 
   return (
     <View style={styles.screen}>
@@ -56,11 +66,15 @@ export default function RecipesScreen() {
         <FilterButton count={activeFilterCount(filters)} onPress={() => setFiltersOpen(true)} />
       </View>
 
-      <FlatList
-        data={list}
+      <SectionList
+        sections={sections}
         keyExtractor={(r) => r.id}
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 96, gap: spacing.sm }}
         keyboardShouldPersistTaps="handled"
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <GroupHeader title={section.title} count={section.data.length} first={section.key === sections[0]?.key} />
+        )}
         renderItem={({ item }) => <RecipeCard recipe={item} />}
         ListEmptyComponent={<Empty query={query} filters={filters} />}
       />
@@ -96,6 +110,8 @@ export default function RecipesScreen() {
         onSelect={(kind, method) => {
           setCreating(false);
           if (method === 'manual') router.push({ pathname: '/recipe/new', params: { kind } });
+          // IA e importação exigem conta: sem login, vai direto para a tela de entrar.
+          else if (isGuest) router.push('/account');
           else router.push({ pathname: '/recipe/import', params: { kind, mode: method === 'ai' ? 'idea' : 'social' } });
         }}
       />
@@ -149,6 +165,17 @@ function Empty({ query, filters: { kind, origin } }: { query: string; filters: R
   return <EmptyState icon="book-outline" title="Seu caderno está vazio" subtitle="Toque em + para cadastrar uma receita ou salve receitas de outras pessoas em Explorar." />;
 }
 
+/** Cabeçalho de um grupo do caderno: rótulo à esquerda com o total entre parênteses e uma divisória embaixo. */
+function GroupHeader({ title, count, first }: { title: string; count: number; first: boolean }) {
+  return (
+    <View style={[local.groupHeader, !first && { marginTop: spacing.md }]} accessibilityRole="header">
+      <Text style={styles.label}>
+        {title} <Text style={local.groupCount}>({count})</Text>
+      </Text>
+    </View>
+  );
+}
+
 function RecipeCard({ recipe }: { recipe: Recipe }) {
   const { needsContext } = useData();
   // Ingredientes distintos, contando os dos preparos usados.
@@ -163,3 +190,12 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
     />
   );
 }
+
+const local = StyleSheet.create({
+  groupHeader: {
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  groupCount: { fontWeight: '400' },
+});

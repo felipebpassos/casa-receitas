@@ -24,6 +24,7 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export function Button({
   title,
+  subtitle,
   onPress,
   variant = 'primary',
   icon,
@@ -33,6 +34,8 @@ export function Button({
   tint,
 }: {
   title: string;
+  /** Segunda linha, menor (ex.: usos restantes). Carregando, o ícone vira o indicador e os textos ficam. */
+  subtitle?: string | null;
   onPress: () => void;
   variant?: keyof typeof buttonVariants;
   icon?: IconName;
@@ -50,12 +53,22 @@ export function Button({
       disabled={disabled || loading}
       style={({ pressed }) => [
         styles.button,
+        !!subtitle && styles.buttonTwoLines,
         { backgroundColor: v.bg, borderColor: v.border },
         (pressed || disabled) && { opacity: 0.6 },
         style,
       ]}
     >
-      {loading ? (
+      {subtitle ? (
+        // Duas linhas na mesma altura de um botão comum.
+        <View style={{ alignItems: 'center' }}>
+          <View style={styles.row}>
+            {loading ? <ActivityIndicator color={v.fg} size="small" /> : icon && <Ionicons name={icon} size={16} color={v.fg} />}
+            <Text style={[styles.buttonText, styles.buttonTitleTight, { color: v.fg }]}>{title}</Text>
+          </View>
+          <Text style={[styles.buttonSubtitle, { color: v.fg }]}>{subtitle}</Text>
+        </View>
+      ) : loading ? (
         <ActivityIndicator color={v.fg} />
       ) : (
         <>
@@ -458,6 +471,9 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
   },
   buttonText: { fontSize: 15, fontWeight: '600' },
+  buttonTwoLines: { paddingVertical: 5 },
+  buttonTitleTight: { lineHeight: 19 },
+  buttonSubtitle: { fontSize: 11, lineHeight: 14, fontWeight: '500', opacity: 0.85 },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,
