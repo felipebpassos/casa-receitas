@@ -1,6 +1,6 @@
 // Edge Function: gera uma receita estruturada com IA.
 //   mode "social": a partir de um post (YouTube/TikTok buscam o texto sozinhos; Instagram usa o texto enviado).
-//   mode "idea":   a partir de um texto livre ou das respostas guiadas (prato, nível, restrições, ingredientes, preparos).
+//   mode "idea":   a partir de um texto livre ou das respostas guiadas (prato, tempo, dificuldade, restrições, preferências, ingredientes, preparos).
 //   mode "suggest": 3 ideias de pratos ou preparos ("Quero ideias": ingredientes, preparos e texto, tudo opcional; limite diário próprio, não gasta a cota do mês).
 // Exige login e respeita a cota mensal (public.ai_quota_status / ai_quota_consume).
 // Secrets: GEMINI_API_KEY, GROQ_API_KEY, YOUTUBE_API_KEY (opcional), AI_PROVIDERS (opcional).

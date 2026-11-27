@@ -22,10 +22,17 @@ export const UNITS = [
 export type Kind = 'RECIPE' | 'PREP';
 export type Mode = 'social' | 'idea' | 'suggest';
 
-export type Level = 'quick' | 'home' | 'chef';
+/** Limite de tempo total: até 30 min ou até 1 h. "Sem pressa" (sem limite): null. */
+export type Time = 'quick' | 'hour';
+/** Dificuldade, independente do tempo. O app manda sempre; null só vem de apps antigos ("Padrão"). */
+export type Difficulty = 'easy' | 'medium' | 'hard';
 export type Diet = 'vegetarian' | 'vegan' | 'gluten_free' | 'lactose_free';
-export const LEVELS: Level[] = ['quick', 'home', 'chef'];
+/** Preferências práticas (não repetem tempo nem dificuldade). */
+export type Extra = 'no_oven' | 'air_fryer' | 'budget' | 'no_fry' | 'high_fiber' | 'high_protein' | 'low_carb';
+export const TIMES: Time[] = ['quick', 'hour'];
+export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 export const DIETS: Diet[] = ['vegetarian', 'vegan', 'gluten_free', 'lactose_free'];
+export const EXTRAS: Extra[] = ['no_oven', 'air_fryer', 'budget', 'no_fry', 'high_fiber', 'high_protein', 'low_carb'];
 
 /** Respostas das perguntas guiadas do "Com IA". */
 export type IdeaOptions = {
@@ -41,8 +48,10 @@ export type IdeaOptions = {
   preps: string[];
   /** Detalhes do prato ("dish") ou o que a pessoa procura ("suggest"), em texto livre. */
   notes: string;
-  level: Level;
+  time: Time | null;
+  difficulty: Difficulty | null;
   diets: Diet[];
+  extras: Extra[];
 };
 
 const DIET_LABEL: Record<Diet, string> = {
@@ -52,16 +61,35 @@ const DIET_LABEL: Record<Diet, string> = {
   lactose_free: 'sem lactose (sem leite e derivados comuns)',
 };
 
-const LEVEL_RULE: Record<Level, string> = {
-  quick: 'RÁPIDO: pronto em até 30 minutos, poucos ingredientes e no máximo 6 passos simples.',
-  home: 'PADRÃO: equilíbrio entre sabor e praticidade, com técnicas do dia a dia e ingredientes comuns numa cozinha brasileira.',
-  chef: [
-    'ELABORADO: versão caprichada, com técnicas de cozinha profissional quando fizerem sentido para o prato,',
+const EXTRA_LABEL: Record<Extra, string> = {
+  no_oven: 'sem forno (nada assado no forno)',
+  air_fryer: 'na airfryer (use a airfryer como forma principal de cozimento, com tempo e temperatura)',
+  budget: 'econômico (ingredientes baratos e fáceis de achar, sem itens caros)',
+  no_fry: 'sem fritura (nada frito por imersão nem empanado frito; prefira assar, grelhar, refogar ou cozinhar)',
+  high_fiber: 'rico em fibras (inclua bem verduras, legumes, leguminosas, grãos integrais ou sementes)',
+  high_protein: 'rico em proteínas (uma boa porção de proteína por refeição: carnes, ovos, laticínios, leguminosas ou tofu, conforme as restrições)',
+  low_carb: 'low carb (pouco carboidrato: sem arroz, massas, pães, batata, açúcar e farinhas; use legumes no lugar quando fizer sentido)',
+};
+
+const TIME_RULE: Record<Time, string> = {
+  quick: 'TEMPO: pronto em até 30 minutos no total (preparo + cozimento).',
+  hour: 'TEMPO: pronto em até 1 hora no total (preparo + cozimento).',
+};
+
+const DIFFICULTY_RULE: Record<Difficulty, string> = {
+  easy: 'DIFICULDADE: fácil, para quem cozinha pouco: técnicas simples, passos curtos e no máximo 6 passos.',
+  medium: 'DIFICULDADE: média, com técnicas do dia a dia de quem já cozinha.',
+  hard: [
+    'DIFICULDADE: difícil, versão caprichada, com técnicas de cozinha profissional quando fizerem sentido para o prato,',
     'como mirepoix, selar, deglaçar, reduzir, fundo ou caldo caseiro, emulsionar, montar na manteiga e finalização.',
     'Em cada passo que usar uma técnica, diga o nome dela e explique em poucas palavras como fazer (ex.: "Deglaceie: jogue o vinho na panela quente e raspe o fundo para soltar o sabor.").',
     'Inclua ponto, tempo e temperatura sempre que importarem.',
   ].join(' '),
 };
+
+/** Sem dificuldade (só apps antigos, no "Padrão"): o equilíbrio do dia a dia. */
+const DEFAULT_STYLE_RULE =
+  'ESTILO: equilíbrio entre sabor e praticidade, com técnicas do dia a dia e ingredientes comuns numa cozinha brasileira.';
 
 export type AiIngredient = { name: string; inCatalog: boolean; quantity: string; unit: string };
 export type AiRecipe = { isRecipe: boolean; name: string; description: string; ingredients: AiIngredient[]; steps: string[] };
@@ -171,7 +199,7 @@ export function systemPrompt(catalogNames: string[], kind: Kind, examples: Style
 const whatOf = (kind: Kind) =>
   kind === 'PREP' ? 'um preparo base (ex.: molho, massa, arroz) usado dentro de outras receitas' : 'uma receita completa';
 
-/** Pedido livre, ingredientes, preparos, nível e restrições, em blocos (comum às ideias e à receita guiada). */
+/** Pedido livre, ingredientes, preparos, tempo, dificuldade, restrições e preferências, em blocos (comum às ideias e à receita guiada). */
 function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
   const lines: string[] = [];
   // "Tenho em mente": o prato já está definido; o que a pessoa escolheu entra nele.
@@ -195,9 +223,18 @@ function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
       `- ${dish ? 'Use estes preparos já prontos' : 'Dê preferência a usar estes preparos já prontos'}. Ao usar um, liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto.`,
     );
   }
-  lines.push(`NÍVEL: ${LEVEL_RULE[idea.level]}`);
+  if (idea.time) lines.push(TIME_RULE[idea.time]);
+  lines.push(idea.difficulty ? DIFFICULTY_RULE[idea.difficulty] : DEFAULT_STYLE_RULE);
+  if (idea.time || idea.difficulty) {
+    lines.push(
+      '- Se o prato pedido não couber nesse tempo ou nessa dificuldade, faça a versão mais próxima possível (atalhos, versão simplificada ou mais caprichada) e diga isso na descrição.',
+    );
+  }
   if (idea.diets.length) {
     lines.push(`RESTRIÇÕES (obrigatórias, nunca viole): ${idea.diets.map((d) => DIET_LABEL[d]).join('; ')}.`);
+  }
+  if (idea.extras.length) {
+    lines.push(`PREFERÊNCIAS (siga todas): ${idea.extras.map((e) => EXTRA_LABEL[e]).join('; ')}.`);
   }
   return lines;
 }
@@ -210,7 +247,7 @@ export function userPrompt(input: { mode: Mode; kind: Kind; title: string | null
   if (input.mode === 'idea') {
     return [
       `Crie ${what} a partir do pedido ou texto abaixo.`,
-      'Se for um texto de receita, siga fielmente o que estiver escrito. Se for um pedido, atenda a tudo o que foi pedido (ingredientes, nível, restrições) e monte uma receita realista.',
+      'Se for um texto de receita, siga fielmente o que estiver escrito. Se for um pedido, atenda a tudo o que foi pedido (ingredientes, tempo, dificuldade, restrições) e monte uma receita realista.',
       '',
       'PEDIDO:',
       input.text,
@@ -319,6 +356,19 @@ export function parseIdea(raw: unknown): IdeaOptions | null {
   const preps = Array.isArray(r.preps)
     ? [...new Set(r.preps.map((p) => str(p, 120)).filter(Boolean))].slice(0, 10)
     : [];
+  const pick = <T extends string>(list: T[], v: unknown): T | null => (list.includes(v as T) ? (v as T) : null);
+  const pickAll = <T extends string>(list: T[], v: unknown): T[] => (Array.isArray(v) ? list.filter((x) => v.includes(x)) : []);
+  let time = pick(TIMES, r.time);
+  let difficulty = pick(DIFFICULTIES, r.difficulty);
+  // Apps antigos mandam só o "nível": Rápido = até 30 min e fácil; Elaborado = difícil; Padrão = sem limite e estilo do dia a dia.
+  if (!time && !difficulty) {
+    if (r.level === 'quick') {
+      time = 'quick';
+      difficulty = 'easy';
+    } else if (r.level === 'chef') {
+      difficulty = 'hard';
+    }
+  }
   return {
     // Apps antigos não mandam: seguem com o comportamento do "Quero ideias".
     goal: r.goal === 'dish' ? 'dish' : 'suggest',
@@ -327,7 +377,9 @@ export function parseIdea(raw: unknown): IdeaOptions | null {
     pantryOnly: r.pantryOnly === true && pantry.length > 0,
     preps,
     notes: str(r.notes, 300),
-    level: LEVELS.includes(r.level as Level) ? (r.level as Level) : 'home',
-    diets: Array.isArray(r.diets) ? DIETS.filter((d) => r.diets && (r.diets as unknown[]).includes(d)) : [],
+    time,
+    difficulty,
+    diets: pickAll(DIETS, r.diets),
+    extras: pickAll(EXTRAS, r.extras),
   };
 }

@@ -27,7 +27,7 @@ import {
   prefersReducedMotion,
   useReducedMotion,
 } from "@/hooks/useReducedMotion";
-import type { AiDiet, AiLevel, RecipeIdea } from "@/lib/aiImport";
+import type { AiDiet, AiDifficulty, AiExtra, AiTime, RecipeIdea } from "@/lib/aiImport";
 import { classifyDishInput, type DishInput } from "@/lib/aiInput";
 import { PLATFORM_LABEL, parseSource } from "@/lib/source";
 import { normalizeSearch } from "@/lib/shopping";
@@ -48,7 +48,7 @@ type CardIcon =
 export type Goal = "dish" | "suggest";
 export type WizardStep = "goal" | "details" | "ideas";
 
-/** Sequência de telas de cada caminho: ingredientes, texto, nível e restrições ficam numa tela só. */
+/** Sequência de telas de cada caminho: ingredientes, texto, tempo, dificuldade e preferências ficam numa tela só. */
 export function stepsFor(goal: Goal | null): WizardStep[] {
   if (goal === "dish") return ["goal", "details"];
   if (goal === "suggest") return ["goal", "details", "ideas"];
@@ -61,30 +61,21 @@ export const MAX_NOTES = 300;
 /** "O que deseja preparar?": pedido, receita colada ou link (o mesmo limite do servidor). */
 const MAX_DISH_TEXT = 8000;
 
-export const LEVELS: {
-  value: AiLevel;
-  title: string;
-  text: string;
-  icon: CardIcon;
-}[] = [
-  {
-    value: "quick",
-    title: "Rápido",
-    text: "Pronto em até 30 minutos, com poucos ingredientes e passos simples.",
-    icon: "flash-outline",
-  },
-  {
-    value: "home",
-    title: "Padrão",
-    text: "Equilíbrio entre sabor e praticidade, com ingredientes fáceis de achar.",
-    icon: { mci: "pot-steam-outline" },
-  },
-  {
-    value: "chef",
-    title: "Elaborado",
-    text: "Mais tempo e capricho, com técnicas de chef.",
-    icon: "ribbon-outline",
-  },
+/** Opção de escolha única. */
+type Choice<T> = { value: T; label: string; hint?: string };
+
+/** "Sem pressa" (padrão, `null`) não limita o tempo; só as outras duas restringem. */
+export const TIMES: Choice<AiTime | null>[] = [
+  { value: null, label: "Sem pressa" },
+  { value: "quick", label: "Até 30 min" },
+  { value: "hour", label: "Até 1 h" },
+];
+
+/** Padrão: Fácil. */
+export const DIFFICULTIES: Choice<AiDifficulty>[] = [
+  { value: "easy", label: "Fácil", hint: "Técnicas simples e poucos passos, para quem cozinha pouco." },
+  { value: "medium", label: "Média", hint: "Técnicas do dia a dia de quem já cozinha." },
+  { value: "hard", label: "Difícil", hint: "Técnicas de chef, explicadas em cada passo." },
 ];
 
 export const DIETS: { value: AiDiet; label: string }[] = [
@@ -92,6 +83,17 @@ export const DIETS: { value: AiDiet; label: string }[] = [
   { value: "vegan", label: "Vegano" },
   { value: "gluten_free", label: "Sem glúten" },
   { value: "lactose_free", label: "Sem lactose" },
+];
+
+/** Preferências práticas: não repetem tempo nem dificuldade. */
+export const EXTRAS: { value: AiExtra; label: string }[] = [
+  { value: "no_oven", label: "Sem forno" },
+  { value: "air_fryer", label: "Airfryer" },
+  { value: "budget", label: "Econômico" },
+  { value: "no_fry", label: "Sem fritura" },
+  { value: "high_fiber", label: "Rico em fibras" },
+  { value: "high_protein", label: "Rico em proteínas" },
+  { value: "low_carb", label: "Low carb" },
 ];
 
 // --- Cor do tipo (Receita: laranja; Preparo: oliva) ---
@@ -393,45 +395,49 @@ const TEXT_EXAMPLE: Record<"dish" | "suggest", Record<RecipeKind, string>> = {
  * Pergunta da tela única, mostrada no topo da folha (no lugar de "Criar com IA").
  * É também o rótulo do campo de texto, o primeiro da tela.
  */
-export function detailsQuestion(goal: "dish" | "suggest"): {
-  title: string;
-  optional: boolean;
-} {
-  return goal === "dish"
-    ? { title: "O que deseja preparar?", optional: false }
-    : { title: "O que procura?", optional: true };
+export function detailsQuestion(goal: "dish" | "suggest"): { title: string } {
+  return goal === "dish" ? { title: "O que deseja preparar?" } : { title: "O que procura?" };
 }
 
 /**
- * Tela única dos caminhos guiados, em três blocos separados por divisórias:
- * texto e ingredientes (com os preparos na mesma busca), nível e restrições.
+ * Tela única dos caminhos guiados, em blocos separados por divisórias:
+ * texto e ingredientes (com os preparos na mesma busca), tempo, dificuldade e preferências.
  * A pergunta do texto fica no topo da folha (veja detailsQuestion).
  * - "Tenho em mente": o texto é o prato (nome e, se quiser, detalhes) e é obrigatório.
  * - "Quero ideias": o texto é o que a pessoa procura; tudo é opcional.
- * O nível já vem em Padrão.
+ * Tempo e dificuldade são independentes e já vêm em "Sem pressa" (sem limite de tempo) e "Fácil".
  */
 export function DetailsStep({
   goal,
   kind,
   text,
   onText,
-  level,
-  onLevel,
+  time,
+  onTime,
+  difficulty,
+  onDifficulty,
   diets,
   onDiets,
+  extras,
+  onExtras,
   ...ingredientProps
 }: IngredientProps & {
   goal: "dish" | "suggest";
   kind: RecipeKind;
   text: string;
   onText: (v: string) => void;
-  level: AiLevel;
-  onLevel: (v: AiLevel) => void;
+  time: AiTime | null;
+  onTime: (v: AiTime | null) => void;
+  difficulty: AiDifficulty;
+  onDifficulty: (v: AiDifficulty) => void;
   diets: AiDiet[];
   onDiets: (v: AiDiet[]) => void;
+  extras: AiExtra[];
+  onExtras: (v: AiExtra[]) => void;
 }) {
   const dish = goal === "dish";
-  // Receita colada ou link: a IA usa o que veio; nível, restrições e ingredientes não se aplicam.
+  const difficultyHint = DIFFICULTIES.find((d) => d.value === difficulty)?.hint;
+  // Receita colada ou link: a IA usa o que veio; tempo, dificuldade, preferências e ingredientes não se aplicam.
   const dishInput = dish ? classifyDishInput(text) : null;
   return (
     <>
@@ -454,13 +460,21 @@ export function DetailsStep({
           <IngredientField {...ingredientProps} />
 
           <View style={styles.separator} />
-          <Field label="Nível">
-            <LevelTiles value={level} onChange={onLevel} />
+          <Field label="Tempo">
+            <ChoiceChips options={TIMES} value={time} onChange={onTime} label="Tempo" />
           </Field>
 
           <View style={styles.separator} />
-          <Field label="Restrições" optional>
-            <DietChips value={diets} onChange={onDiets} />
+          <Field label="Dificuldade">
+            <View style={{ gap: spacing.sm }}>
+              <ChoiceChips options={DIFFICULTIES} value={difficulty} onChange={onDifficulty} label="Dificuldade" />
+              {!!difficultyHint && <Text style={styles.muted}>{difficultyHint}</Text>}
+            </View>
+          </Field>
+
+          <View style={styles.separator} />
+          <Field label="Preferências" optional>
+            <PreferenceChips diets={diets} onDiets={onDiets} extras={extras} onExtras={onExtras} />
           </Field>
         </>
       )}
@@ -479,7 +493,7 @@ function DishInputHint({
   const tint = useTint();
   const the = KIND[kind].the;
   let icon: IconName = "document-text-outline";
-  let text = `Texto colado: a IA organiza ${the} como está, sem mudar nível nem ingredientes.`;
+  let text = `Texto colado: a IA organiza ${the} como está, sem mudar o tempo, a dificuldade nem os ingredientes.`;
   if (input.mode === "link") {
     const platform = parseSource(input.url)?.platform ?? "site";
     const where = platform === "site" ? "de site" : `do ${PLATFORM_LABEL[platform]}`;
@@ -688,108 +702,78 @@ function IngredientField({
 /** Item da busca de ingredientes: ingrediente do catálogo ou preparo da pessoa. */
 type Suggestion = { type: "ingredient" | "prep"; id: string; name: string };
 
-/** Nível em três blocos lado a lado, com a explicação do escolhido embaixo. */
-function LevelTiles({
+/** Escolha única em chips (Tempo, Dificuldade). */
+function ChoiceChips<T extends string | null>({
+  options,
   value,
   onChange,
+  label,
 }: {
-  value: AiLevel;
-  onChange: (v: AiLevel) => void;
+  options: Choice<T>[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
 }) {
   const tint = useTint();
-  const selected = LEVELS.find((l) => l.value === value);
   return (
-    <View style={{ gap: spacing.sm }}>
-      <View style={s.tiles} accessibilityRole="radiogroup">
-        {LEVELS.map((l) => (
-          <LevelTile
-            key={l.value}
-            level={l}
-            on={l.value === value}
-            tint={tint}
-            onPress={() => onChange(l.value)}
-          />
-        ))}
-      </View>
-      {!!selected && <Text style={styles.muted}>{selected.text}</Text>}
+    <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => (
+        <Chip
+          key={o.value ?? "none"}
+          label={o.label}
+          selected={o.value === value}
+          onPress={() => onChange(o.value)}
+          tint={tint.color}
+          accessibilityRole="radio"
+        />
+      ))}
     </View>
   );
 }
 
-/** Um bloco de nível: encolhe no toque e o ícone dá um pulinho ao ser escolhido. */
-function LevelTile({
-  level,
-  on,
-  tint,
-  onPress,
+/** Preferências (marca quantas quiser): primeiro as dietas, depois as práticas. */
+function PreferenceChips({
+  diets,
+  onDiets,
+  extras,
+  onExtras,
 }: {
-  level: (typeof LEVELS)[number];
-  on: boolean;
-  tint: Tint;
-  onPress: () => void;
-}) {
-  const press = usePressScale();
-  const pop = usePop(on);
-  return (
-    <Animated.View style={{ flex: 1, transform: [{ scale: press.scale }] }}>
-      <Pressable
-        onPress={onPress}
-        onPressIn={press.onPressIn}
-        onPressOut={press.onPressOut}
-        accessibilityRole="radio"
-        accessibilityState={{ checked: on }}
-        accessibilityLabel={`${level.title}. ${level.text}`}
-        style={[
-          s.tile,
-          on && { borderColor: tint.color, backgroundColor: tint.background },
-        ]}
-      >
-        <Animated.View style={{ transform: [{ scale: pop }] }}>
-          <CardIconView
-            icon={level.icon}
-            size={22}
-            color={on ? tint.color : colors.muted}
-          />
-        </Animated.View>
-        <Text
-          style={[s.tileText, on && { color: tint.color, fontWeight: "700" }]}
-          numberOfLines={1}
-        >
-          {level.title}
-        </Text>
-      </Pressable>
-    </Animated.View>
-  );
-}
-
-/** Restrições alimentares (marca quantas quiser). */
-function DietChips({
-  value,
-  onChange,
-}: {
-  value: AiDiet[];
-  onChange: (v: AiDiet[]) => void;
+  diets: AiDiet[];
+  onDiets: (v: AiDiet[]) => void;
+  extras: AiExtra[];
+  onExtras: (v: AiExtra[]) => void;
 }) {
   const tint = useTint();
-  const toggle = (d: AiDiet) => {
-    if (value.includes(d)) return onChange(value.filter((x) => x !== d));
+  const toggleDiet = (d: AiDiet) => {
+    if (diets.includes(d)) return onDiets(diets.filter((x) => x !== d));
     // Vegano já é vegetariano: não precisa marcar os dois.
     const next =
       d === "vegan"
-        ? value.filter((x) => x !== "vegetarian")
+        ? diets.filter((x) => x !== "vegetarian")
         : d === "vegetarian"
-          ? value.filter((x) => x !== "vegan")
-          : value;
-    onChange([...next, d]);
+          ? diets.filter((x) => x !== "vegan")
+          : diets;
+    onDiets([...next, d]);
   };
+  const toggleExtra = (e: AiExtra) =>
+    onExtras(extras.includes(e) ? extras.filter((x) => x !== e) : [...extras, e]);
   return (
     <View style={s.chips}>
       {DIETS.map((d) => (
         <Chip
           key={d.value}
           label={d.label}
-          selected={value.includes(d.value)}
-          onPress={() => toggle(d.value)}
+          selected={diets.includes(d.value)}
+          onPress={() => toggleDiet(d.value)}
+          tint={tint.color}
+        />
+      ))}
+      {EXTRAS.map((e) => (
+        <Chip
+          key={e.value}
+          label={e.label}
+          selected={extras.includes(e.value)}
+          onPress={() => toggleExtra(e.value)}
           tint={tint.color}
         />
       ))}
@@ -940,19 +924,6 @@ const s = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
-  tiles: { flexDirection: "row", gap: spacing.sm },
-  tile: {
-    flex: 1,
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  tileText: { fontSize: 14, fontWeight: "500", color: colors.text },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   // Camada da lista de ingredientes: por cima do resto da tela, com sombra.
   dropdown: {

@@ -8,8 +8,13 @@ import type { RecipeKind } from './types';
 
 export type AiQuota = { used: number; quota: number };
 
-export type AiLevel = 'quick' | 'home' | 'chef';
+/** Limite de tempo total: até 30 min ou até 1 h. "Sem pressa" (sem limite): null. */
+export type AiTime = 'quick' | 'hour';
+/** Dificuldade, independente do tempo (padrão: fácil). */
+export type AiDifficulty = 'easy' | 'medium' | 'hard';
 export type AiDiet = 'vegetarian' | 'vegan' | 'gluten_free' | 'lactose_free';
+/** Preferências práticas (não repetem tempo nem dificuldade). */
+export type AiExtra = 'no_oven' | 'air_fryer' | 'budget' | 'no_fry' | 'high_fiber' | 'high_protein' | 'low_carb';
 
 /** Respostas das perguntas guiadas do "Com IA". */
 export type IdeaOptions = {
@@ -25,8 +30,10 @@ export type IdeaOptions = {
   preps: string[];
   /** Detalhes ("Tenho em mente") ou o que a pessoa procura ("Quero ideias"), em texto livre. */
   notes: string;
-  level: AiLevel;
+  time: AiTime | null;
+  difficulty: AiDifficulty;
   diets: AiDiet[];
+  extras: AiExtra[];
 };
 
 export type RecipeIdea = { name: string; description: string; minutes: number };

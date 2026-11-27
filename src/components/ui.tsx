@@ -378,6 +378,7 @@ export function Chip({
   onPress,
   onRemove,
   tint,
+  accessibilityRole = 'button',
 }: {
   label: string;
   selected?: boolean;
@@ -385,9 +386,15 @@ export function Chip({
   onRemove?: () => void;
   /** Cor do chip selecionado (padrão: cor da marca). */
   tint?: string;
+  /** "radio" em grupos de escolha única (padrão: botão que marca/desmarca). */
+  accessibilityRole?: 'button' | 'radio';
 }) {
   return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipSelected, selected && !!tint && { backgroundColor: tint, borderColor: tint }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={onPress ? accessibilityRole : undefined}
+      accessibilityState={onPress ? (accessibilityRole === 'radio' ? { checked: !!selected } : { selected: !!selected }) : undefined}
+      style={[styles.chip, selected && styles.chipSelected, selected && !!tint && { backgroundColor: tint, borderColor: tint }]}>
       <Text style={[styles.chipText, selected && styles.chipTextSelected]} numberOfLines={1}>
         {label}
       </Text>

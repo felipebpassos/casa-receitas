@@ -13,6 +13,7 @@ import {
   WizardTint,
   type Goal,
 } from "@/components/AiWizard";
+import { AiLoading } from "@/components/AiLoading";
 import { KIND } from "@/components/RecipeKind";
 import { Sheet, useSheet } from "@/components/Sheet";
 import { colors, fonts, radius, spacing } from "@/components/theme";
@@ -26,8 +27,10 @@ import {
   quotaText,
   suggestRecipes,
   type AiDiet,
-  type AiLevel,
+  type AiDifficulty,
+  type AiExtra,
   type AiQuota,
+  type AiTime,
   type IdeaOptions,
   type RecipeIdea,
 } from "@/lib/aiImport";
@@ -145,8 +148,11 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   const [ingredients, setIngredients] = useState<string[]>([]);
   const [prepIds, setPrepIds] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
-  const [level, setLevel] = useState<AiLevel>("home");
+  // Tempo: null = "Sem pressa" (sem limite). Dificuldade: começa em Fácil.
+  const [time, setTime] = useState<AiTime | null>(null);
+  const [difficulty, setDifficulty] = useState<AiDifficulty>("easy");
   const [diets, setDiets] = useState<AiDiet[]>([]);
+  const [extras, setExtras] = useState<AiExtra[]>([]);
   const [ideas, setIdeas] = useState<RecipeIdea[]>([]);
   const [seen, setSeen] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
@@ -195,8 +201,10 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     preps: chosenPreps.map((p) => p.name),
     // No "Tenho em mente" os detalhes vão junto com o nome do prato.
     notes: suggest ? notes.trim() : "",
-    level,
+    time,
+    difficulty,
     diets,
+    extras,
   });
 
   /** Pedido guiado (idea), receita colada (text) ou link (social, com o texto colado junto). */
@@ -251,9 +259,13 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     go(1);
   };
 
-  // Nível e ideias: escolher só marca; quem avança é o botão do rodapé.
-  const chooseLevel = (l: AiLevel) => {
-    setLevel(l);
+  // Tempo, dificuldade e ideias: escolher só marca; quem avança é o botão do rodapé.
+  const chooseTime = (t: AiTime | null) => {
+    setTime(t);
+    haptic.tap();
+  };
+  const chooseDifficulty = (d: AiDifficulty) => {
+    setDifficulty(d);
     haptic.tap();
   };
 
@@ -351,62 +363,68 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     step === "details" ? detailsQuestion(suggest ? "suggest" : "dish") : null;
 
   return (
-    <Sheet
-      anim={sheet.anim}
-      kind={kind}
-      title={question?.title ?? "Criar com IA"}
-      titleNote={question?.optional ? "(opcional)" : undefined}
-      // Símbolo de IA (o mesmo do botão "Com IA"), na cor do tipo.
-      icon="sparkles"
-      animateIcon
-      iconTwinkle
-      // Sem o X: fecha deslizando a folha para baixo (ou tocando fora).
-      closeButton={false}
-      onClose={sheet.dismiss}
-      onBack={index > 0 && !busy ? back : undefined}
-      swipeToClose={!busy}
-      step={index}
-      direction={direction}
-      footer={footer}
-    >
-      {data.isGuest ? (
-        <LoginCard />
-      ) : (
-        <WizardTint kind={kind}>
-          {step === "goal" && (
-            <GoalStep kind={kind} goal={goal} onGoal={chooseGoal} />
-          )}
-          {step === "details" && (
-            <DetailsStep
-              goal={suggest ? "suggest" : "dish"}
-              kind={kind}
-              catalog={data.catalog}
-              ingredients={ingredients}
-              onIngredients={setIngredients}
-              preps={allPreps}
-              selectedPreps={prepIds}
-              onPreps={setPrepIds}
-              text={suggest ? notes : dish}
-              onText={suggest ? setNotes : setDish}
-              level={level}
-              onLevel={chooseLevel}
-              diets={diets}
-              onDiets={setDiets}
-            />
-          )}
-          {step === "ideas" && (
-            <IdeasStep
-              kind={kind}
-              ideas={ideas}
-              loading={suggesting}
-              selected={chosenIdea?.name ?? null}
-              generating={generating}
-              onSelect={chooseIdea}
-            />
-          )}
-        </WizardTint>
-      )}
-    </Sheet>
+    <>
+      <Sheet
+        anim={sheet.anim}
+        kind={kind}
+        title={question?.title ?? "Criar com IA"}
+        // Símbolo de IA (o mesmo do botão "Com IA"), na cor do tipo.
+        icon="sparkles"
+        animateIcon
+        iconTwinkle
+        // Sem o X: fecha deslizando a folha para baixo (ou tocando fora).
+        closeButton={false}
+        onClose={sheet.dismiss}
+        onBack={index > 0 && !busy ? back : undefined}
+        swipeToClose={!busy}
+        step={index}
+        direction={direction}
+        footer={footer}
+      >
+        {data.isGuest ? (
+          <LoginCard />
+        ) : (
+          <WizardTint kind={kind}>
+            {step === "goal" && (
+              <GoalStep kind={kind} goal={goal} onGoal={chooseGoal} />
+            )}
+            {step === "details" && (
+              <DetailsStep
+                goal={suggest ? "suggest" : "dish"}
+                kind={kind}
+                catalog={data.catalog}
+                ingredients={ingredients}
+                onIngredients={setIngredients}
+                preps={allPreps}
+                selectedPreps={prepIds}
+                onPreps={setPrepIds}
+                text={suggest ? notes : dish}
+                onText={suggest ? setNotes : setDish}
+                time={time}
+                onTime={chooseTime}
+                difficulty={difficulty}
+                onDifficulty={chooseDifficulty}
+                diets={diets}
+                onDiets={setDiets}
+                extras={extras}
+                onExtras={setExtras}
+              />
+            )}
+            {step === "ideas" && (
+              <IdeasStep
+                kind={kind}
+                ideas={ideas}
+                loading={suggesting}
+                selected={chosenIdea?.name ?? null}
+                generating={generating}
+                onSelect={chooseIdea}
+              />
+            )}
+          </WizardTint>
+        )}
+      </Sheet>
+      <AiLoading visible={busy} kind={kind} variant={suggesting ? "ideas" : "create"} />
+    </>
   );
 }
 
@@ -524,102 +542,105 @@ function SocialImport({
   );
 
   return (
-    <Sheet
-      anim={sheet.anim}
-      kind={kind}
-      title={title}
-      onClose={sheet.dismiss}
-      swipeToClose={!loading}
-      footer={footer}
-    >
-      {data.isGuest && <LoginCard />}
+    <>
+      <Sheet
+        anim={sheet.anim}
+        kind={kind}
+        title={title}
+        onClose={sheet.dismiss}
+        swipeToClose={!loading}
+        footer={footer}
+      >
+        {data.isGuest && <LoginCard />}
 
-      {showInstructions && <SocialInstructions kind={kind} />}
+        {showInstructions && <SocialInstructions kind={kind} />}
 
-      {!showInstructions && !data.isGuest && (
-        <>
-          <View style={[styles.card, styles.row, { gap: spacing.md }]}>
-            <View style={local.platformIcon}>
-              <Ionicons
-                name={parsed ? PLATFORM_ICON[parsed.platform] : "link"}
-                size={22}
-                color={colors.primary}
-              />
+        {!showInstructions && !data.isGuest && (
+          <>
+            <View style={[styles.card, styles.row, { gap: spacing.md }]}>
+              <View style={local.platformIcon}>
+                <Ionicons
+                  name={parsed ? PLATFORM_ICON[parsed.platform] : "link"}
+                  size={22}
+                  color={colors.primary}
+                />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.subtitle}>
+                  {parsed ? PLATFORM_LABEL[parsed.platform] : "Link"}
+                </Text>
+                <Text style={styles.muted} numberOfLines={1}>
+                  {link || "Nenhum link recebido"}
+                </Text>
+              </View>
             </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.subtitle}>
-                {parsed ? PLATFORM_LABEL[parsed.platform] : "Link"}
-              </Text>
-              <Text style={styles.muted} numberOfLines={1}>
-                {link || "Nenhum link recebido"}
-              </Text>
-            </View>
-          </View>
-          <Field
-            label="Legenda do post"
-            optional={!needsText && parsed?.platform !== "instagram"}
-            error={
-              needsText
-                ? `Cole aqui a legenda ou a descrição com ${KIND[kind].the}.`
-                : undefined
-            }
-            hint={
-              parsed?.platform === "instagram"
-                ? "O Instagram envia só o link: cole a legenda do post aqui."
-                : `Se ${KIND[kind].the} não estiver no texto do vídeo, cole aqui.`
-            }
-          >
-            <Input
-              value={text}
-              onChangeText={(t) => {
-                setText(t);
-                if (needsText) setNeedsText(false);
-              }}
-              placeholder="Ingredientes, modo de preparo..."
-              multiline
-              maxLength={8000}
-              style={local.bigInput}
-              textAlignVertical="top"
-              invalid={needsText}
-              editable={!loading}
-            />
-          </Field>
-          <Button
-            tint={KIND[kind].color}
-            title="Colar legenda"
-            icon="clipboard-outline"
-            variant="secondary"
-            onPress={paste}
-            disabled={loading}
-          />
-
-          {shared && (
-            <Field label="Cadastrar como">
-              <Segmented<RecipeKind>
-                value={kind}
-                onChange={setKind}
-                options={[
-                  {
-                    value: "RECIPE",
-                    label: KIND.RECIPE.label,
-                    icon: KIND.RECIPE.icon,
-                  },
-                  {
-                    value: "PREP",
-                    label: KIND.PREP.label,
-                    icon: KIND.PREP.icon,
-                  },
-                ]}
+            <Field
+              label="Legenda do post"
+              optional={!needsText && parsed?.platform !== "instagram"}
+              error={
+                needsText
+                  ? `Cole aqui a legenda ou a descrição com ${KIND[kind].the}.`
+                  : undefined
+              }
+              hint={
+                parsed?.platform === "instagram"
+                  ? "O Instagram envia só o link: cole a legenda do post aqui."
+                  : `Se ${KIND[kind].the} não estiver no texto do vídeo, cole aqui.`
+              }
+            >
+              <Input
+                value={text}
+                onChangeText={(t) => {
+                  setText(t);
+                  if (needsText) setNeedsText(false);
+                }}
+                placeholder="Ingredientes, modo de preparo..."
+                multiline
+                maxLength={8000}
+                style={local.bigInput}
+                textAlignVertical="top"
+                invalid={needsText}
+                editable={!loading}
               />
             </Field>
-          )}
+            <Button
+              tint={KIND[kind].color}
+              title="Colar legenda"
+              icon="clipboard-outline"
+              variant="secondary"
+              onPress={paste}
+              disabled={loading}
+            />
 
-          <Text style={styles.muted}>
-            A IA monta {KIND[kind].the} e você revisa tudo antes de salvar.
-          </Text>
-        </>
-      )}
-    </Sheet>
+            {shared && (
+              <Field label="Cadastrar como">
+                <Segmented<RecipeKind>
+                  value={kind}
+                  onChange={setKind}
+                  options={[
+                    {
+                      value: "RECIPE",
+                      label: KIND.RECIPE.label,
+                      icon: KIND.RECIPE.icon,
+                    },
+                    {
+                      value: "PREP",
+                      label: KIND.PREP.label,
+                      icon: KIND.PREP.icon,
+                    },
+                  ]}
+                />
+              </Field>
+            )}
+
+            <Text style={styles.muted}>
+              A IA monta {KIND[kind].the} e você revisa tudo antes de salvar.
+            </Text>
+          </>
+        )}
+      </Sheet>
+      <AiLoading visible={loading} kind={kind} variant="import" />
+    </>
   );
 }
 
