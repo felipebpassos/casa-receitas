@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { useMemo, type ComponentProps } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { KIND, KindIcon } from '@/components/RecipeKind';
 import { colors, spacing } from '@/components/theme';
 import { styles } from '@/components/ui';
-import type { RecipeKind } from '@/lib/types';
+import { useData } from '@/context/DataProvider';
+import { shoppingItems } from '@/lib/shopping';
+import type { Recipe, RecipeKind } from '@/lib/types';
 
 /**
  * Card de receita/preparo das listas. `author` nulo = sua ("Minha").
@@ -46,6 +48,22 @@ export function RecipeListItem({
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.muted} />
     </Pressable>
+  );
+}
+
+/** Card de uma receita do caderno, contando os ingredientes distintos (inclusive os dos preparos usados). */
+export function RecipeCard({ recipe, showAuthor }: { recipe: Recipe; showAuthor?: boolean }) {
+  const { needsContext } = useData();
+  const itemCount = useMemo(() => shoppingItems([{ recipeId: recipe.id, date: null }], needsContext).length, [recipe.id, needsContext]);
+  return (
+    <RecipeListItem
+      id={recipe.id}
+      kind={recipe.kind}
+      name={recipe.name}
+      itemCount={itemCount}
+      author={recipe.originRecipeId ? (recipe.originAuthorName ?? 'usuário') : null}
+      showAuthor={showAuthor}
+    />
   );
 }
 

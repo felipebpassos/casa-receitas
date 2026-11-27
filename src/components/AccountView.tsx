@@ -20,8 +20,8 @@ type Mode = 'signin' | 'signup';
 
 /**
  * Conta: login/cadastro ou perfil.
- * Com `onDone` (modal aberto no meio de uma tarefa): entrar/sair volta para onde a pessoa estava.
- * Sem `onDone` (aba Perfil): entrar leva para Receitas; criar conta mostra as boas-vindas.
+ * Com `onDone` (modal aberto no meio de uma tarefa): entrar volta para onde a pessoa estava.
+ * Sem `onDone` (aba Entrar/Perfil): entrar leva para Receitas; criar conta mostra as boas-vindas.
  */
 export function AccountView({ onDone, topInset }: { onDone?: () => void; topInset?: number }) {
   const { userId } = useAuth();
@@ -71,7 +71,7 @@ export function AccountView({ onDone, topInset }: { onDone?: () => void; topInse
 
   return (
     <>
-      {userId ? <ProfileView onSignedOut={onDone} topInset={topInset} /> : <SignInForm onSignedIn={afterSignIn} onSignedUp={setWelcomeName} />}
+      {userId ? <ProfileView topInset={topInset} /> : <SignInForm onSignedIn={afterSignIn} onSignedUp={setWelcomeName} />}
       {welcome}
     </>
   );

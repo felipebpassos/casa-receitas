@@ -12,7 +12,8 @@ export function initials(name: string) {
   return (name.match(/[a-z0-9]/i)?.[0] ?? '?').toUpperCase();
 }
 
-export type ProfileFact = { label: string; onPress?: () => void };
+/** Número da capa (ex.: 6 publicações); tocável quando tem `onPress` (ex.: seguidores). */
+export type ProfileFact = { value: number; label: string; onPress?: () => void };
 
 /**
  * Capa do perfil (usada no perfil público e na aba Perfil): avatar, "Perfil", nome e números.
@@ -48,19 +49,23 @@ export function ProfileHero({
           </Text>
           {nameAccessory}
         </View>
-        <Text style={s.facts}>
-          {facts.map((f, i) => (
-            <Fragment key={f.label}>
-              {i > 0 && '  •  '}
-              {f.onPress ? (
-                <Text onPress={f.onPress} accessibilityRole="link" suppressHighlighting={false}>
-                  {f.label}
-                </Text>
-              ) : (
-                f.label
-              )}
-            </Fragment>
-          ))}
+        {/* Numa linha só: "6 publicações  •  1 seguidor  •  1 seguindo". */}
+        <Text style={s.facts} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {facts.map((f, i) => {
+            const text = `${f.value} ${f.label}`;
+            return (
+              <Fragment key={f.label}>
+                {i > 0 && '  •  '}
+                {f.onPress ? (
+                  <Text onPress={f.onPress} accessibilityRole="link" suppressHighlighting={false}>
+                    {text}
+                  </Text>
+                ) : (
+                  text
+                )}
+              </Fragment>
+            );
+          })}
         </Text>
       </View>
     </View>
@@ -115,15 +120,15 @@ const s = StyleSheet.create({
     backgroundImage: HERO_GRADIENT,
   },
   avatar: {
-    width: 104,
-    height: 104,
+    width: 84,
+    height: 84,
     borderRadius: radius.pill,
     backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: '0 8px 24px rgba(61, 52, 46, 0.35)',
   },
-  avatarText: { fontFamily: fonts.serifBold, fontSize: 44, color: colors.primary },
+  avatarText: { fontFamily: fonts.serifBold, fontSize: 36, color: colors.primary },
   heroText: { flex: 1, gap: 2, paddingBottom: spacing.xs },
   kicker: { fontSize: 13, fontWeight: '600', color: colors.onPrimary, opacity: 0.9 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

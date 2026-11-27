@@ -3,14 +3,13 @@ import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'exp
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { NewRecipeDialog } from '@/components/NewRecipeDialog';
-import { RecipeListItem } from '@/components/RecipeListItem';
+import { RecipeCard } from '@/components/RecipeListItem';
 import { KIND } from '@/components/RecipeKind';
 import { activeFilterCount, DEFAULT_FILTERS, FilterButton, FilterPanel, type RecipeFilters } from '@/components/RecipeFilters';
 import { colors, radius, spacing } from '@/components/theme';
 import { EmptyState, SearchBar, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
-import { normalizeSearch, shoppingItems } from '@/lib/shopping';
-import type { Recipe } from '@/lib/types';
+import { normalizeSearch } from '@/lib/shopping';
 
 export default function RecipesScreen() {
   // Atalhos de outras telas: ?tab=mine / ?tab=saved já abrem filtrando pela origem;
@@ -173,21 +172,6 @@ function GroupHeader({ title, count, first }: { title: string; count: number; fi
         {title} <Text style={local.groupCount}>({count})</Text>
       </Text>
     </View>
-  );
-}
-
-function RecipeCard({ recipe }: { recipe: Recipe }) {
-  const { needsContext } = useData();
-  // Ingredientes distintos, contando os dos preparos usados.
-  const itemCount = useMemo(() => shoppingItems([{ recipeId: recipe.id, date: null }], needsContext).length, [recipe.id, needsContext]);
-  return (
-    <RecipeListItem
-      id={recipe.id}
-      kind={recipe.kind}
-      name={recipe.name}
-      itemCount={itemCount}
-      author={recipe.originRecipeId ? (recipe.originAuthorName ?? 'usuário') : null}
-    />
   );
 }
 

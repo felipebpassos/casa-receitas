@@ -7,7 +7,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.screen}>
-      {/* Com conta, a capa do perfil vai até o topo (a cena não tem recuo; ver (tabs)/_layout). */}
+      {/* Aberto pelo menu "Mais". Com conta, a capa do perfil vai até o topo (a cena não tem recuo; ver (tabs)/_layout). */}
       <AccountView topInset={insets.top} />
     </View>
   );

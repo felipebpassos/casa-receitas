@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Animated,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -235,6 +236,16 @@ export function PasswordInput(props: Omit<TextInputProps, 'secureTextEntry'> & {
   );
 }
 
+// Web: o campo de busca é type="search" (ver SearchBar). Tira o "x" nativo do navegador (já há o botão
+// "Limpar busca") e o visual próprio do Safari, para ficar igual aos outros campos.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const style = document.createElement('style');
+  style.textContent =
+    'input[type="search"]{-webkit-appearance:none;appearance:none}' +
+    'input[type="search"]::-webkit-search-cancel-button,input[type="search"]::-webkit-search-decoration{-webkit-appearance:none;display:none}';
+  document.head.appendChild(style);
+}
+
 export function SearchBar({
   value,
   onChangeText,
@@ -265,6 +276,12 @@ export function SearchBar({
         autoCorrect={false}
         autoFocus={autoFocus}
         autoCapitalize={autoCapitalize}
+        // Campo de busca, não de login: sem sugestões de e-mail/senha salvos do navegador ou do celular.
+        // Na web, inputMode "search" vira type="search", que o gerenciador de senhas ignora.
+        inputMode="search"
+        autoComplete="off"
+        textContentType="none"
+        importantForAutofill="no"
         returnKeyType="search"
         onSubmitEditing={onSubmit}
       />

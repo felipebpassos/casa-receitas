@@ -80,6 +80,7 @@ function Gate() {
       <Stack.Screen name="recipe/import" options={SHEET_OPTIONS} />
       <Stack.Screen name="user/[id]" options={{ title: 'Perfil', headerShown: false }} />
       <Stack.Screen name="follows" options={{ title: 'Conexões' }} />
+      <Stack.Screen name="sobre" options={{ title: 'Sobre' }} />
       <Stack.Screen name="account" options={{ title: 'Conta', presentation: 'modal' }} />
       <Stack.Screen name="auth-callback" options={{ headerShown: false, animation: 'none' }} />
       </Stack>

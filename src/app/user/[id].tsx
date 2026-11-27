@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorView } from '@/components/ErrorState';
-import { PillButton, pillTextStyle, ProfileBand, ProfileHero } from '@/components/ProfileHero';
+import { PillButton, pillTextStyle, ProfileBand, ProfileHero, type ProfileFact } from '@/components/ProfileHero';
 import { RecipeListItem } from '@/components/RecipeListItem';
 import { colors, fonts, radius, spacing } from '@/components/theme';
 import { toast } from '@/components/Toast';
@@ -103,14 +103,10 @@ export default function PublicProfileScreen() {
     content = <EmptyState icon="person-outline" title="Perfil não encontrado" subtitle="A conta pode ter sido excluída." />;
   } else {
     const count = profile.recipes.length;
-    // Como no Spotify: publicações • seguidores (• seguindo, só no próprio perfil).
-    const facts = [
-      `${count} ${count === 1 ? 'publicação' : 'publicações'}`,
-      stats && `${stats.followers} ${stats.followers === 1 ? 'seguidor' : 'seguidores'}`,
-      stats?.following != null && `${stats.following} seguindo`,
-    ]
-      .filter((f): f is string => !!f)
-      .map((label) => ({ label }));
+    // Publicações • seguidores (• seguindo, só no próprio perfil).
+    const facts: ProfileFact[] = [{ value: count, label: count === 1 ? 'publicação' : 'publicações' }];
+    if (stats) facts.push({ value: stats.followers, label: stats.followers === 1 ? 'seguidor' : 'seguidores' });
+    if (stats?.following != null) facts.push({ value: stats.following, label: 'seguindo' });
 
     content = (
       <FlatList
