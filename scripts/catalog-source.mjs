@@ -18,6 +18,7 @@ export default [
   ['Arroz arbóreo', 'g'], ['Feijão branco', 'g'], ['Quinoa', 'g'], ['Flocão de milho', 'g'],
   ['Farinha de trigo integral', 'g'], ['Massa de pastel', 'pacote'], ['Pão de hambúrguer', 'unidade'],
   ['Pão sírio', 'unidade'], ['Biscoito de maisena', 'g'],
+  ['Farinha panko', 'g'], ['Cuscuz marroquino', 'g'],
   // Carnes, aves, peixes e ovos
   ['Carne moída', 'g'], ['Patinho', 'g'], ['Acém', 'g'], ['Alcatra', 'g'], ['Costela bovina', 'g'],
   ['Peito de frango', 'g'], ['Coxa e sobrecoxa de frango', 'g'], ['Carne suína', 'g'], ['Linguiça calabresa', 'g'],
@@ -29,11 +30,16 @@ export default [
   ['Lombo suíno', 'g'], ['Bisteca suína', 'g'], ['Costela suína', 'g'], ['Pernil suíno', 'g'], ['Paio', 'g'],
   ['Salsicha', 'unidade'], ['Peito de peru', 'g'], ['Salame', 'g'], ['Salmão', 'g'], ['Tilápia', 'g'],
   ['Bacalhau', 'g'], ['Lula', 'g'],
+  ['Robalo', 'g'], ['Truta', 'g'], ['Pescada', 'g'], ['Merluza', 'g'], ['Cação', 'g'], ['Linguado', 'g'],
+  ['Atum fresco', 'g'], ['Polvo', 'g'], ['Mexilhão', 'g'], ['Vieira', 'g'], ['Carne de siri', 'g'],
+  ['Camarão seco', 'g'], ['Kani', 'g'],
   // Laticínios
   ['Leite', 'ml'], ['Mussarela', 'g'], ['Queijo parmesão', 'g'], ['Requeijão', 'g'], ['Creme de leite', 'caixa'],
   ['Leite condensado', 'lata'], ['Manteiga', 'g'], ['Margarina', 'g'], ['Iogurte natural', 'g'], ['Cream cheese', 'g'],
   ['Queijo prato', 'g'], ['Queijo minas', 'g'], ['Queijo coalho', 'g'], ['Provolone', 'g'], ['Gorgonzola', 'g'],
   ['Ricota', 'g'], ['Creme de leite fresco', 'ml'], ['Leite em pó', 'g'], ['Leite de coco', 'ml'],
+  ['Mascarpone', 'g'], ['Queijo brie', 'g'], ['Queijo gruyère', 'g'], ['Queijo de cabra', 'g'], ['Burrata', 'unidade'],
+  ['Iogurte grego', 'g'], ['Manteiga ghee', 'g'],
   // Hortifruti
   ['Tomate', 'unidade'], ['Cebola', 'unidade'], ['Alho', 'dente'], ['Batata', 'unidade'], ['Batata-doce', 'unidade'],
   ['Mandioca', 'g'], ['Cenoura', 'unidade'], ['Abobrinha', 'unidade'], ['Abóbora', 'g'], ['Berinjela', 'unidade'],
@@ -48,6 +54,8 @@ export default [
   ['Tomilho', 'maço'], ['Shimeji', 'g'], ['Limão-siciliano', 'unidade'], ['Abacate', 'unidade'],
   ['Abacaxi', 'unidade'], ['Manga', 'unidade'], ['Mamão', 'unidade'], ['Maracujá', 'unidade'], ['Morango', 'g'],
   ['Uva', 'g'], ['Coco ralado', 'g'],
+  ['Champignon', 'g'], ['Champignon paris', 'g'], ['Shitake', 'g'], ['Cogumelo portobello', 'g'],
+  ['Echalota', 'unidade'], ['Aspargo', 'g'], ['Rabanete', 'unidade'], ['Couve-de-bruxelas', 'g'], ['Funcho', 'unidade'],
   // Molhos, temperos e condimentos
   ['Molho de tomate', 'ml'], ['Extrato de tomate', 'g'], ['Azeite', 'ml'], ['Óleo', 'ml'], ['Vinagre', 'ml'],
   ['Sal', 'g'], ['Açúcar', 'g'], ['Pimenta-do-reino', 'g'], ['Orégano', 'g'], ['Páprica doce', 'g'],
@@ -67,6 +75,8 @@ export default [
   ['Coentro em grão', 'g'], ['Mostarda em grão', 'g'], ['Manjerona', 'g'], ['Sálvia', 'maço'], ['Endro', 'maço'],
   ['Estragão', 'g'], ['Ervas de Provence', 'g'], ['Garam masala', 'g'], ['Chimichurri', 'g'], ['Lemon pepper', 'g'],
   ['Tempero baiano', 'g'], ['Sal rosa', 'g'],
+  ['Mostarda dijon', 'g'], ['Molho de ostra', 'ml'], ['Óleo de gergelim', 'ml'], ['Missô', 'g'], ['Mirin', 'ml'],
+  ['Molho teriyaki', 'ml'], ['Tahine', 'g'], ['Vinagre de maçã', 'ml'], ['Vinagre de arroz', 'ml'],
   // Outros
   ['Fermento em pó', 'g'], ['Fermento biológico', 'g'], ['Chocolate em pó', 'g'], ['Café', 'g'], ['Azeitona', 'g'],
   ['Palmito', 'g'], ['Batata palha', 'g'],

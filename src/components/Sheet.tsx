@@ -99,6 +99,7 @@ export function Sheet({
   footer,
   overlay,
   scrollRef,
+  scrollEnabled = true,
   icon,
   animateIcon,
   iconTwinkle,
@@ -128,6 +129,8 @@ export function Sheet({
   /** Camada por cima de tudo (ex.: comemoração ao salvar). */
   overlay?: ReactNode;
   scrollRef?: Ref<ScrollViewInstance>;
+  /** Desligue para travar a rolagem (ex.: enquanto arrasta um item para reordenar). */
+  scrollEnabled?: boolean;
   /** Ícone do cabeçalho no lugar do ícone do tipo (ex.: sparkles no "Criar com IA"), na cor do tipo. */
   icon?: ComponentProps<typeof Ionicons>['name'];
   /** Ícone do cabeçalho "pula" e balança ao abrir. */
@@ -298,6 +301,7 @@ export function Sheet({
 
           <ScrollView
             ref={scrollRef}
+            scrollEnabled={scrollEnabled}
             style={{ flex: 1 }}
             contentContainerStyle={{ flexGrow: 1, padding: spacing.lg, paddingBottom: spacing.xl }}
             keyboardShouldPersistTaps="handled"

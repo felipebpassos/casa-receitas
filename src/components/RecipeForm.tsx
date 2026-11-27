@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePreventRemove } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useData } from '@/context/DataProvider';
 import { useFormValidation } from '@/hooks/useFormValidation';
@@ -16,7 +16,8 @@ import type { Ingredient, Recipe, RecipeKind } from '@/lib/types';
 import { NO_QUANTITY_UNIT, parseQuantity, recipeSchema, type FieldErrors } from '@/lib/validation';
 import { ItemPicker } from './ItemPicker';
 import { KIND, KindIcon } from './RecipeKind';
-import { RecipePreview } from './RecipePreview';
+import { RecipePreview, type PreviewSection } from './RecipePreview';
+import { ReorderList } from './ReorderList';
 import { RichTextField } from './RichTextField';
 import { SaveCelebration } from './SaveCelebration';
 import { colors, spacing } from './theme';
@@ -53,10 +54,23 @@ const toRows = (recipe: Recipe | undefined, nameOf: (r: Recipe['items'][number])
     unit: i.unit,
   }));
 
+/** Quantidade de um item em texto curto, para a lista de reordenar ("200 g", "a gosto"). */
+const rowDetail = (r: Row) => (r.unit === NO_QUANTITY_UNIT ? NO_QUANTITY_UNIT : r.quantity.trim() ? `${r.quantity.trim()} ${r.unit ?? ''}`.trim() : '');
+
+/** Move um item da posição `from` para `to`. */
+function moved<T>(list: T[], from: number, to: number): T[] {
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
 /**
  * Formulário de receita/preparo.
  * - Edição (`existing`): tela única, como sempre foi.
- * - Cadastro: folha em 3 etapas (nome → ingredientes e preparo → prévia e publicar).
+ * - Cadastro: folha em 3 etapas (nome e ingredientes → preparo → resumo e publicar).
+ *   Vindo da IA (`draft`), já abre no resumo, com atalhos para editar cada parte.
+ * A ordem dos ingredientes é a da lista (dá para reordenar) e é a mesma ao exibir a receita.
  */
 export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe; initialKind?: RecipeKind; draft?: ImportDraft | null }) {
   const data = useData();
@@ -90,9 +104,14 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   const [replacing, setReplacing] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Reordenar ingredientes: modo com a lista compacta; enquanto arrasta, a folha não rola.
+  const [reordering, setReordering] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const moveRow = useCallback((from: number, to: number) => setRows((prev) => moved(prev, from, to)), []);
 
   // --- só no cadastro
-  const [step, setStep] = useState<Step>(1);
+  // Rascunho da IA já abre no resumo: a pessoa confere e edita só o que quiser.
+  const [step, setStep] = useState<Step>(draft ? 3 : 1);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [shakeSignal, setShakeSignal] = useState(0);
   /** Para onde ir ao sair do cadastro (fechar ou abrir a receita criada). */
@@ -244,7 +263,20 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   const save = async () => {
     const result = form.check();
     if (!result.ok) {
+      // A lista compacta de reordenar esconde os campos: volta aos cards para mostrar o erro.
+      setReordering(false);
+      // No cadastro, leva à etapa do primeiro erro (ex.: salvando direto do resumo da IA).
+      if (!isEdit) {
+        const firstPath = Object.keys(result.errors)[0] ?? '';
+        const target: Step = STEP_FIELDS[1](firstPath) ? 1 : 2;
+        if (target !== step) goTo(target);
+      }
       complain('Confira os campos destacados', result.first);
+      return;
+    }
+    if (!isEdit && unmatched.length > 0) {
+      goTo(1);
+      complain('Ingredientes não encontrados', 'Escolha um equivalente no catálogo ou remova os itens destacados.');
       return;
     }
     if (nestedPrep()) return;
@@ -277,9 +309,16 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
 
   const goTo = (next: Step) => {
     if (next === 2) setEditorSeed(preparation);
+    setReordering(false);
     setDirection(next > step ? 1 : -1);
     setStep(next);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  /** Atalhos do resumo: nome e ingredientes ficam na etapa 1; modo de preparo, na 2. */
+  const editSection = (section: PreviewSection) => {
+    haptic.tap();
+    goTo(section === 'preparation' ? 2 : 1);
   };
 
   /** Fecha a folha com animação e depois a tela. */
@@ -309,11 +348,13 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
     const stepErrors: FieldErrors = result.ok ? {} : pick(result.errors, STEP_FIELDS[step]);
     const first = Object.values(stepErrors)[0];
     if (first) {
+      setReordering(false);
       complain('Confira os campos destacados', first);
       return;
     }
     if (step === 1 && nestedPrep()) return;
     if (step === 1 && unmatched.length > 0) {
+      setReordering(false);
       complain('Ingredientes não encontrados', 'Escolha um equivalente no catálogo ou remova os itens destacados.');
       return;
     }
@@ -334,92 +375,129 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
     </>
   );
 
+  const canReorder = rows.length > 1;
+  const showReorder = reordering && canReorder;
   const ingredientFields = (
       <View style={{ gap: spacing.sm }}>
-        <Text style={[styles.label, !!errors.items && { color: colors.danger }]}>Ingredientes *</Text>
-        {rows.map((row, index) => {
-          const qtyError = errors[`items[${index}].quantity`];
-          return row.subRecipeId ? (
-            <View key={row.key} style={[styles.card, { gap: spacing.sm, borderColor: isPrep ? colors.danger : KIND.PREP.color }]}>
-              <View style={styles.row}>
-                <KindIcon kind="PREP" size={28} />
-                <Text style={[styles.subtitle, { flex: 1 }]}>{row.name}</Text>
-                <IconButton name="trash-outline" label={`Remover ${row.name}`} color={colors.danger} onPress={() => removeRow(row.key)} />
-              </View>
-              {isPrep ? (
-                <FieldError message="Preparos levam só ingredientes. Remova este item para salvar." />
-              ) : (
-                <Text style={styles.muted}>Preparo usado como ingrediente. Na lista de compras, os ingredientes dele entram junto com os da receita.</Text>
-              )}
-              <View style={styles.row}>
-                <Input
-                  value={row.quantity}
-                  onChangeText={(t) => updateRow(row.key, { quantity: t })}
-                  placeholder="Qtd. (opcional)"
-                  keyboardType="decimal-pad"
-                  invalid={!!qtyError}
-                  style={{ width: 130 }}
-                />
-                {row.quantity.trim().length > 0 && (
-                  <View style={{ flex: 1 }}>
-                    <ChipSelect options={UNITS} value={row.unit} onChange={(u) => updateRow(row.key, { unit: u })} />
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          <Text style={[styles.label, !!errors.items && { color: colors.danger }]}>Ingredientes *</Text>
+          {canReorder && (
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                setReordering((r) => !r);
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={showReorder ? 'Concluir a ordem dos ingredientes' : 'Reordenar ingredientes'}
+              style={({ pressed }) => [styles.row, { gap: 4 }, pressed && { opacity: 0.6 }]}
+            >
+              <Ionicons name={showReorder ? 'checkmark' : 'swap-vertical'} size={16} color={colors.primary} />
+              <Text style={local.reorderText}>{showReorder ? 'Concluir' : 'Reordenar'}</Text>
+            </Pressable>
+          )}
+        </View>
+        {showReorder ? (
+          <>
+            <Text style={styles.muted}>Arraste pela alça (≡) ou use as setas. É a ordem em que {isPrep ? 'o preparo' : 'a receita'} vai mostrar os ingredientes.</Text>
+            <ReorderList
+              items={rows.map((r) => ({
+                key: r.key,
+                title: r.name,
+                detail: rowDetail(r),
+                leading: r.subRecipeId ? <KindIcon kind="PREP" size={24} /> : undefined,
+              }))}
+              onMove={moveRow}
+              onDragChange={setDragging}
+            />
+          </>
+        ) : (
+          <>
+            {rows.map((row, index) => {
+              const qtyError = errors[`items[${index}].quantity`];
+              return row.subRecipeId ? (
+                <View key={row.key} style={[styles.card, { gap: spacing.sm, borderColor: isPrep ? colors.danger : KIND.PREP.color }]}>
+                  <View style={styles.row}>
+                    <KindIcon kind="PREP" size={28} />
+                    <Text style={[styles.subtitle, { flex: 1 }]}>{row.name}</Text>
+                    <IconButton name="trash-outline" label={`Remover ${row.name}`} color={colors.danger} onPress={() => removeRow(row.key)} />
                   </View>
-                )}
-              </View>
-              <FieldError message={qtyError} />
-            </View>
-          ) : (
-            <View key={row.key} style={[styles.card, { gap: spacing.sm }, !!qtyError && { borderColor: colors.danger }]}>
-              <View style={styles.row}>
-                <Text style={[styles.subtitle, { flex: 1 }]}>{row.name}</Text>
-                <IconButton name="trash-outline" label={`Remover ${row.name}`} color={colors.danger} onPress={() => removeRow(row.key)} />
-              </View>
-              <View style={styles.row}>
-                {row.unit !== NO_QUANTITY_UNIT && (
-                  <Input
-                    value={row.quantity}
-                    onChangeText={(t) => updateRow(row.key, { quantity: t })}
-                    placeholder="Qtd."
-                    keyboardType="decimal-pad"
-                    invalid={!!qtyError}
-                    style={{ width: 80 }}
-                  />
-                )}
-                <View style={{ flex: 1 }}>
-                  <ChipSelect
-                    options={unitOptions(data.getIngredient(row.ingredientId!)?.allowedUnits)}
-                    value={row.unit}
-                    onChange={(u) => updateRow(row.key, { unit: u })}
-                  />
-                </View>
-              </View>
-              <FieldError message={qtyError} />
-            </View>
-          );
-        })}
-        <FieldError message={errors.items} />
-        {unmatched.length > 0 && (
-          <View style={[styles.card, { gap: spacing.sm, borderColor: colors.warning, backgroundColor: colors.warningLight }]}>
-            <View style={styles.row}>
-              <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
-              <Text style={[styles.subtitle, { flex: 1, color: colors.warning }]}>Não encontrados no catálogo</Text>
-            </View>
-            <Text style={styles.muted}>A IA citou estes itens, mas eles não estão no catálogo. Escolha um equivalente ou remova.</Text>
-            {unmatched.map((u) => (
-              <View key={u.key} style={[styles.card, styles.row, { gap: spacing.sm }]}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.body}>{u.rawName}</Text>
-                  {!!(u.quantity || u.unit) && (
-                    <Text style={styles.muted}>{u.unit === NO_QUANTITY_UNIT ? NO_QUANTITY_UNIT : [u.quantity, u.unit].filter(Boolean).join(' ')}</Text>
+                  {isPrep ? (
+                    <FieldError message="Preparos levam só ingredientes. Remova este item para salvar." />
+                  ) : (
+                    <Text style={styles.muted}>Preparo usado como ingrediente. Na lista de compras, os ingredientes dele entram junto com os da receita.</Text>
                   )}
+                  <View style={styles.row}>
+                    <Input
+                      value={row.quantity}
+                      onChangeText={(t) => updateRow(row.key, { quantity: t })}
+                      placeholder="Qtd. (opcional)"
+                      keyboardType="decimal-pad"
+                      invalid={!!qtyError}
+                      style={{ width: 130 }}
+                    />
+                    {row.quantity.trim().length > 0 && (
+                      <View style={{ flex: 1 }}>
+                        <ChipSelect options={UNITS} value={row.unit} onChange={(u) => updateRow(row.key, { unit: u })} />
+                      </View>
+                    )}
+                  </View>
+                  <FieldError message={qtyError} />
                 </View>
-                <Button title="Escolher" icon="search" variant="secondary" onPress={() => replaceUnmatched(u.key)} />
-                <IconButton name="trash-outline" label={`Remover ${u.rawName}`} color={colors.danger} onPress={() => removeUnmatched(u.key)} />
+              ) : (
+                <View key={row.key} style={[styles.card, { gap: spacing.sm }, !!qtyError && { borderColor: colors.danger }]}>
+                  <View style={styles.row}>
+                    <Text style={[styles.subtitle, { flex: 1 }]}>{row.name}</Text>
+                    <IconButton name="trash-outline" label={`Remover ${row.name}`} color={colors.danger} onPress={() => removeRow(row.key)} />
+                  </View>
+                  <View style={styles.row}>
+                    {row.unit !== NO_QUANTITY_UNIT && (
+                      <Input
+                        value={row.quantity}
+                        onChangeText={(t) => updateRow(row.key, { quantity: t })}
+                        placeholder="Qtd."
+                        keyboardType="decimal-pad"
+                        invalid={!!qtyError}
+                        style={{ width: 80 }}
+                      />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <ChipSelect
+                        options={unitOptions(data.getIngredient(row.ingredientId!)?.allowedUnits)}
+                        value={row.unit}
+                        onChange={(u) => updateRow(row.key, { unit: u })}
+                      />
+                    </View>
+                  </View>
+                  <FieldError message={qtyError} />
+                </View>
+              );
+            })}
+            <FieldError message={errors.items} />
+            {unmatched.length > 0 && (
+              <View style={[styles.card, { gap: spacing.sm, borderColor: colors.warning, backgroundColor: colors.warningLight }]}>
+                <View style={styles.row}>
+                  <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+                  <Text style={[styles.subtitle, { flex: 1, color: colors.warning }]}>Não encontrados no catálogo</Text>
+                </View>
+                <Text style={styles.muted}>A IA citou estes itens, mas eles não estão no catálogo. Escolha um equivalente ou remova.</Text>
+                {unmatched.map((u) => (
+                  <View key={u.key} style={[styles.card, styles.row, { gap: spacing.sm }]}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.body}>{u.rawName}</Text>
+                      {!!(u.quantity || u.unit) && (
+                        <Text style={styles.muted}>{u.unit === NO_QUANTITY_UNIT ? NO_QUANTITY_UNIT : [u.quantity, u.unit].filter(Boolean).join(' ')}</Text>
+                      )}
+                    </View>
+                    <Button title="Escolher" icon="search" variant="secondary" onPress={() => replaceUnmatched(u.key)} />
+                    <IconButton name="trash-outline" label={`Remover ${u.rawName}`} color={colors.danger} onPress={() => removeUnmatched(u.key)} />
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
+            )}
+            <Button title={isPrep ? 'Adicionar ingrediente' : 'Adicionar ingrediente ou preparo'} icon="add" variant="secondary" onPress={() => setPicking(true)} />
+          </>
         )}
-        <Button title={isPrep ? 'Adicionar ingrediente' : 'Adicionar ingrediente ou preparo'} icon="add" variant="secondary" onPress={() => setPicking(true)} />
       </View>
   );
 
@@ -480,6 +558,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
           kind={kind}
           title={meta.editTitle}
           onClose={sheet.dismiss}
+          scrollEnabled={!dragging}
           footer={<Button title="Salvar alterações" icon="checkmark" onPress={save} loading={saving} />}
         >
           {nameFields}
@@ -506,6 +585,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
         onClose={celebration ? () => undefined : close}
         swipeToClose={!celebration}
         scrollRef={scrollRef}
+        scrollEnabled={!dragging}
         footer={
           step < 3 ? (
             <Button title="Continuar" onPress={next} />
@@ -536,11 +616,30 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
         {step === 2 && prepFields}
         {step === 3 && (
           <>
-            <Text style={styles.muted}>Confira como vai ficar. Dá para editar depois, quando quiser.</Text>
+            <Text style={styles.muted}>
+              {draft
+                ? `A IA montou ${meta.the}. Confira e toque em "Editar" no que quiser mudar antes de cadastrar.`
+                : 'Confira como vai ficar. Dá para editar depois, quando quiser.'}
+            </Text>
+            {unmatched.length > 0 && (
+              <View style={[styles.card, { gap: spacing.sm, borderColor: colors.warning, backgroundColor: colors.warningLight }]}>
+                <View style={styles.row}>
+                  <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+                  <Text style={[styles.subtitle, { flex: 1, color: colors.warning }]}>
+                    {unmatched.length === 1 ? '1 ingrediente não encontrado' : `${unmatched.length} ingredientes não encontrados`}
+                  </Text>
+                </View>
+                <Text style={styles.muted}>
+                  {unmatched.map((u) => u.rawName).join(', ')}: não estão no catálogo. Escolha um equivalente ou remova antes de cadastrar.
+                </Text>
+                <Button title="Resolver" icon="search" variant="secondary" onPress={() => editSection('ingredients')} />
+              </View>
+            )}
             <View style={[styles.card, { borderColor: meta.color, borderWidth: 1.5 }]}>
               <RecipePreview
                 recipe={buildRecipe({ name: name.trim(), description: description.trim(), preparation: cleanPreparation })}
                 subRecipeName={(sid) => rows.find((r) => r.subRecipeId === sid)?.name ?? 'Preparo'}
+                onEdit={editSection}
               />
             </View>
           </>
@@ -552,6 +651,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
 }
 
 const local = StyleSheet.create({
+  reorderText: { fontSize: 14, fontWeight: '600', color: colors.primary },
   publishIcon: {
     width: 36,
     height: 36,

@@ -188,8 +188,6 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
   const isOwn = !isPublicView && !isSavedCopy;
   // Autor clicável: abre o perfil público (só quando se sabe quem é).
   const authorId = isPublicView ? tree.authorId : (copyAuthor?.id ?? null);
-  const ingredients = recipe.items.filter((i) => !i.subRecipeId);
-  const subItems = recipe.items.filter((i) => i.subRecipeId);
   const hasPreparation = parseRichText(recipe.preparation).length > 0;
   // Link da receita original: só o dono vê, a menos que a equipe tenha aprovado a receita (listed).
   // Cópias salvas só trazem o link quando a original estava aprovada.
@@ -262,31 +260,38 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
         {/* Descrição direto, sem título: autoria e data ficam no cabeçalho. */}
         {recipe.description ? <Text style={styles.body}>{recipe.description}</Text> : null}
 
-        {/* Ingredientes: botão que abre o modal com os da receita e, em seguida, os preparos (clicáveis) */}
+        {/* Ingredientes: botão que abre o modal com os ingredientes e preparos (clicáveis), na ordem da receita */}
         {recipe.items.length > 0 && (
           <>
             <IngredientsButton count={recipe.items.length} onPress={() => setShowingIngredients(true)} />
             <ModalScreen visible={showingIngredients} title="Ingredientes" subtitle={recipe.name} onClose={() => setShowingIngredients(false)}>
               <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xl }}>
                 <View style={[styles.card, { padding: 0 }]}>
-                  {ingredients.map((item, idx) => (
-                    <View key={item.id}>
-                      {idx > 0 && <View style={[styles.separator, { marginLeft: spacing.md }]} />}
-                      <View style={[styles.row, { paddingHorizontal: spacing.md, paddingVertical: spacing.md }]}>
-                        <View style={local.dot} />
-                        <Text style={[styles.body, { flex: 1 }]}>{ctx.ingredientName(item.ingredientId!)}</Text>
-                        <Text style={local.qty}>{formatQuantity(item.quantity, item.unit)}</Text>
-                      </View>
-                    </View>
-                  ))}
-                  {subItems.map((item, idx) => {
-                    const sub = ctx.getRecipe(item.subRecipeId!);
+                  {recipe.items.map((item, idx) => {
+                    // Entre dois ingredientes, a linha começa recuada; perto de um preparo, vai de ponta a ponta.
+                    const prev = recipe.items[idx - 1];
+                    const separator = idx > 0 && (
+                      <View style={[styles.separator, !prev.subRecipeId && !item.subRecipeId && { marginLeft: spacing.md }]} />
+                    );
+                    if (!item.subRecipeId) {
+                      return (
+                        <View key={item.id}>
+                          {separator}
+                          <View style={[styles.row, { paddingHorizontal: spacing.md, paddingVertical: spacing.md }]}>
+                            <View style={local.dot} />
+                            <Text style={[styles.body, { flex: 1 }]}>{ctx.ingredientName(item.ingredientId!)}</Text>
+                            <Text style={local.qty}>{formatQuantity(item.quantity, item.unit)}</Text>
+                          </View>
+                        </View>
+                      );
+                    }
+                    const sub = ctx.getRecipe(item.subRecipeId);
                     const qty = formatQuantity(item.quantity, item.unit);
                     const count = sub?.items.length ?? 0;
                     const caption = sub ? ['Preparo', qty, `${count} ${count === 1 ? 'item' : 'itens'}`].filter(Boolean).join(' · ') : 'Preparo indisponível';
                     return (
                       <View key={item.id}>
-                        {(ingredients.length > 0 || idx > 0) && <View style={styles.separator} />}
+                        {separator}
                         <Pressable
                           disabled={!sub}
                           onPress={() => {

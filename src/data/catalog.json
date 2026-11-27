@@ -135,6 +135,16 @@
     "unit": "g"
   },
   {
+    "id": "a488c2b6-829b-462e-be94-02975e39327d",
+    "name": "Farinha panko",
+    "unit": "g"
+  },
+  {
+    "id": "5192250a-77a8-4ec4-8a2c-b0147978430c",
+    "name": "Cuscuz marroquino",
+    "unit": "g"
+  },
+  {
     "id": "9c45ccfb-d02f-4309-877c-3a9b097baca6",
     "name": "Carne moída",
     "unit": "g"
@@ -355,6 +365,71 @@
     "unit": "g"
   },
   {
+    "id": "d2fa34ba-5ed7-468a-8b85-15c9d379e7d2",
+    "name": "Robalo",
+    "unit": "g"
+  },
+  {
+    "id": "ac0312b9-eff1-4306-a908-82e5445675f6",
+    "name": "Truta",
+    "unit": "g"
+  },
+  {
+    "id": "d07bc155-b53b-48b5-9680-20287db4b8aa",
+    "name": "Pescada",
+    "unit": "g"
+  },
+  {
+    "id": "c9df9c61-4cf4-4763-a0d1-5ac928202b9a",
+    "name": "Merluza",
+    "unit": "g"
+  },
+  {
+    "id": "0bb92540-51a3-49f4-8a06-d475be0bb876",
+    "name": "Cação",
+    "unit": "g"
+  },
+  {
+    "id": "ed688b04-bdab-4b08-872d-2c2250f1c899",
+    "name": "Linguado",
+    "unit": "g"
+  },
+  {
+    "id": "fb83cb89-7f74-4c31-8678-3327a5a39f4e",
+    "name": "Atum fresco",
+    "unit": "g"
+  },
+  {
+    "id": "071d7d18-d438-4a8a-94ff-02a79c37572c",
+    "name": "Polvo",
+    "unit": "g"
+  },
+  {
+    "id": "5ab43386-4a2e-4c1c-965d-ec2a1f191164",
+    "name": "Mexilhão",
+    "unit": "g"
+  },
+  {
+    "id": "19631443-e090-43c4-9f15-2056e13bef20",
+    "name": "Vieira",
+    "unit": "g"
+  },
+  {
+    "id": "02e5e39e-7077-46c0-b77c-d813f38db545",
+    "name": "Carne de siri",
+    "unit": "g"
+  },
+  {
+    "id": "0179e4ce-f395-4480-9335-0e32628bff5b",
+    "name": "Camarão seco",
+    "unit": "g"
+  },
+  {
+    "id": "0e6f2fcd-ee41-4160-a93f-55c2de288cbe",
+    "name": "Kani",
+    "unit": "g"
+  },
+  {
     "id": "00eeae91-18ff-47ec-9238-918065e9c136",
     "name": "Leite",
     "unit": "ml"
@@ -448,6 +523,41 @@
     "id": "d55206f1-87f5-4313-a5fb-846057d9dadc",
     "name": "Leite de coco",
     "unit": "ml"
+  },
+  {
+    "id": "fbcf6531-b4f6-4bf1-8171-e0b10eb5918a",
+    "name": "Mascarpone",
+    "unit": "g"
+  },
+  {
+    "id": "298f0123-21fb-4985-8760-62286fbf9561",
+    "name": "Queijo brie",
+    "unit": "g"
+  },
+  {
+    "id": "9753b9a3-9024-4fda-875b-47e5bd9a51a9",
+    "name": "Queijo gruyère",
+    "unit": "g"
+  },
+  {
+    "id": "d6bade8f-71c1-4983-a0ed-f76f1d7f809c",
+    "name": "Queijo de cabra",
+    "unit": "g"
+  },
+  {
+    "id": "fe5f8a62-1186-4d01-b05d-e15750c9c0bd",
+    "name": "Burrata",
+    "unit": "unidade"
+  },
+  {
+    "id": "d23310f1-a5e7-4d8b-97ef-86c9c0a20fe1",
+    "name": "Iogurte grego",
+    "unit": "g"
+  },
+  {
+    "id": "516c83dd-bfbe-4e75-b706-849ba6aa9b72",
+    "name": "Manteiga ghee",
+    "unit": "g"
   },
   {
     "id": "d8346732-142a-4d4f-a795-cfb13de5a224",
@@ -728,6 +838,51 @@
     "id": "75ca4b1a-b9f1-4536-a6cf-a87e5ee350d4",
     "name": "Coco ralado",
     "unit": "g"
+  },
+  {
+    "id": "cdbc2970-aa17-4465-8280-9e151ee781ed",
+    "name": "Champignon",
+    "unit": "g"
+  },
+  {
+    "id": "8dcde01a-775f-4bcb-b528-c44866b94c20",
+    "name": "Champignon paris",
+    "unit": "g"
+  },
+  {
+    "id": "9a0800bf-2438-4e0e-8d30-cd573071f0c8",
+    "name": "Shitake",
+    "unit": "g"
+  },
+  {
+    "id": "060359a1-8d11-4213-9d45-b57549c427c1",
+    "name": "Cogumelo portobello",
+    "unit": "g"
+  },
+  {
+    "id": "9b6e59c7-c5ea-4127-b353-e962ece5e83f",
+    "name": "Echalota",
+    "unit": "unidade"
+  },
+  {
+    "id": "8dcf4677-458b-4c9b-8149-ebffdf702303",
+    "name": "Aspargo",
+    "unit": "g"
+  },
+  {
+    "id": "1bfc9e62-ec3f-4f73-a50e-5318c27c56f0",
+    "name": "Rabanete",
+    "unit": "unidade"
+  },
+  {
+    "id": "edb9225a-47d3-492f-b40a-0c111753e1a6",
+    "name": "Couve-de-bruxelas",
+    "unit": "g"
+  },
+  {
+    "id": "b7eef66c-c510-44a7-b6f6-1dde1b08d424",
+    "name": "Funcho",
+    "unit": "unidade"
   },
   {
     "id": "ade458a4-8766-4179-b323-513ab5d315e8",
@@ -1088,6 +1243,51 @@
     "id": "4b6fcb28-8b95-42c1-acc9-79226063fab1",
     "name": "Sal rosa",
     "unit": "g"
+  },
+  {
+    "id": "074ab3e6-3c8c-4525-b773-65d06cac307c",
+    "name": "Mostarda dijon",
+    "unit": "g"
+  },
+  {
+    "id": "6c9cc846-7cbf-4e97-a511-bccff88d2f23",
+    "name": "Molho de ostra",
+    "unit": "ml"
+  },
+  {
+    "id": "aba381c3-4dae-48b3-a23e-55d7df2f354c",
+    "name": "Óleo de gergelim",
+    "unit": "ml"
+  },
+  {
+    "id": "2758e9fb-486e-4b47-a9be-9bae2ce4c282",
+    "name": "Missô",
+    "unit": "g"
+  },
+  {
+    "id": "a1a745d0-cf13-4a1b-94c3-542aa0948ad5",
+    "name": "Mirin",
+    "unit": "ml"
+  },
+  {
+    "id": "413e0db9-58ae-4355-affe-919f524a718c",
+    "name": "Molho teriyaki",
+    "unit": "ml"
+  },
+  {
+    "id": "a4c460ac-5491-4038-99ef-71607aa1e709",
+    "name": "Tahine",
+    "unit": "g"
+  },
+  {
+    "id": "98e3324c-02bd-4641-b2d6-db9b95073446",
+    "name": "Vinagre de maçã",
+    "unit": "ml"
+  },
+  {
+    "id": "d8175503-3005-4b69-bbc5-4cc82cd80619",
+    "name": "Vinagre de arroz",
+    "unit": "ml"
   },
   {
     "id": "600125c8-10c6-44af-b48c-a3f950aeb3ad",
