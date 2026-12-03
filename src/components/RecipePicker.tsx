@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useData } from '@/context/DataProvider';
-import { normalizeSearch } from '@/lib/shopping';
+import { useFilteredRecipes } from '@/hooks/useFilteredRecipes';
 import type { Recipe } from '@/lib/types';
 import { ModalScreen } from './ModalScreen';
+import { activeFilterCount, DEFAULT_FILTERS, FilterButton, FilterPanel, type RecipeFilters } from './RecipeFilters';
 import { KindIcon } from './RecipeKind';
 import { colors, spacing } from './theme';
 import { SearchBar, styles } from './ui';
 
-/** Escolhe uma receita da sua coleção (para a semana). */
+/** Escolhe uma receita da sua coleção (para a semana). Mesma busca, filtros e ordem da aba Receitas. */
 export function RecipePicker({
   visible,
   title,
@@ -20,28 +21,30 @@ export function RecipePicker({
   onClose: () => void;
   onSelect: (recipe: Recipe) => void;
 }) {
-  const { recipes, ingredientName } = useData();
+  const { recipes } = useData();
   const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<RecipeFilters>(DEFAULT_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const results = useFilteredRecipes(query, filters);
 
-  const results = useMemo(() => {
-    const q = normalizeSearch(query);
-    if (!q) return recipes;
-    return recipes.filter(
-      (r) => normalizeSearch(r.name).includes(q) || r.items.some((i) => i.ingredientId && normalizeSearch(ingredientName(i.ingredientId)).includes(q)),
-    );
-  }, [recipes, query, ingredientName]);
+  // Cada escolha começa do zero: sem busca e sem filtro.
+  const reset = () => {
+    setQuery('');
+    setFilters(DEFAULT_FILTERS);
+  };
 
   return (
     <ModalScreen
       visible={visible}
       title={title}
       onClose={() => {
-        setQuery('');
+        reset();
         onClose();
       }}
     >
-      <View style={{ padding: spacing.lg }}>
-        <SearchBar value={query} onChangeText={setQuery} placeholder="Buscar por nome ou ingrediente..." />
+      <View style={[styles.row, { padding: spacing.lg }]}>
+        <SearchBar value={query} onChangeText={setQuery} placeholder="Buscar por nome ou ingrediente..." style={{ flex: 1 }} />
+        <FilterButton count={activeFilterCount(filters)} onPress={() => setFiltersOpen(true)} />
       </View>
       <FlatList
         data={results}
@@ -51,7 +54,7 @@ export function RecipePicker({
         renderItem={({ item }) => (
           <Pressable
             onPress={() => {
-              setQuery('');
+              reset();
               onSelect(item);
             }}
             style={({ pressed }) => [
@@ -74,6 +77,8 @@ export function RecipePicker({
           </Text>
         }
       />
+
+      <FilterPanel visible={filtersOpen} value={filters} onChange={setFilters} onClose={() => setFiltersOpen(false)} resultCount={results.length} />
     </ModalScreen>
   );
 }
