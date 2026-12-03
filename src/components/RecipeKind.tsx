@@ -57,7 +57,7 @@ export const KIND: Record<RecipeKind, KindMeta> = {
     color: colors.primary,
     background: colors.primaryLight,
     description: 'Um prato completo. Pode usar seus preparos como ingrediente.',
-    examples: 'Lasanha, hambúrguer, pizza, risoto...',
+    examples: 'Risoto, lasanha, feijoada, moqueca, ...',
     namePlaceholder: 'Ex.: Lasanha à bolonhesa',
   },
   PREP: {
@@ -72,7 +72,7 @@ export const KIND: Record<RecipeKind, KindMeta> = {
     color: colors.olive,
     background: colors.oliveLight,
     description: 'Uma base que você usa dentro de receitas.',
-    examples: 'Arroz, molho de tomate, caldo de carne...',
+    examples: 'Molho de tomate, caldo de legumes, molho branco...',
     namePlaceholder: 'Ex.: Molho de tomate',
   },
 };
