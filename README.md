@@ -7,7 +7,7 @@ App Android (React Native + Expo + Supabase) para **escolher as receitas da sema
 | Aba | O que faz |
 | --- | --- |
 | **Receitas** | **Meu caderno** (criadas por você + cópias salvas de outras pessoas) e **Explorar** (biblioteca pública, só receitas aprovadas). |
-| **Semana** | Plano da semana (várias receitas por dia, qualquer semana) e botão **Gerar lista de compras**: abre a lista em tela cheia, com os ingredientes da semana (sem quantidade), para riscar o que já tem, ver onde cada um é usado, adicionar itens avulsos e compartilhar. |
+| **Semana** | Plano da semana (várias receitas por dia, qualquer semana) e, abaixo dos dias, a **Lista de compras** (ingredientes da semana sem quantidade, para riscar o que já tem, ver onde cada um é usado, adicionar itens avulsos e compartilhar) e a **Despensa** (checklist do que você tem em casa). |
 
 ## Como funciona
 
@@ -16,7 +16,10 @@ App Android (React Native + Expo + Supabase) para **escolher as receitas da sema
 - **Subreceitas.** Uma receita pode usar outra como ingrediente: a lasanha usa a receita de molho bolonhesa. Funciona em qualquer nível, e o app impede ciclos.
 - **Lista de compras só com ingredientes.** Cada ingrediente necessário na semana aparece uma vez, em ordem alfabética e **sem quantidade**: o preparo entra inteiro mesmo quando a receita usa só uma parte, então somar quantidades enganaria.
   - Toque num ingrediente para ver **onde ele é usado**: as receitas e os preparos da semana que o levam, e em que dias.
-- **Riscar.** Toque no quadrado ao lado do ingrediente para riscá-lo (já tenho / já peguei), ou use o botão no detalhe dele. Cada semana tem a sua lista, guardada só no celular; as de semanas passadas são apagadas.
+- **Riscar é marcar na despensa.** Toque no quadrado ao lado do ingrediente para riscá-lo (já tenho / já peguei), ou use o botão no detalhe dele. O risco vale para todas as semanas: o ingrediente fica na **despensa**, e na lista da semana seguinte já aparece riscado. Os riscados vão para o fim da lista.
+- **Despensa.** Checklist dos ingredientes do catálogo e dos seus preparos, sem quantidade, com os marcados no topo (a ordem é a de quando a tela abriu). Nada sai dela sozinho: desmarque o que acabou.
+  - **Preparo pronto** (ex.: molho no congelador): se uma receita da semana usa o preparo, os ingredientes dele saem da lista e ele aparece riscado no lugar. Desmarcá-lo na lista tira ele da despensa e devolve os ingredientes (com **Desfazer**). Preparo planejado direto num dia continua trazendo os ingredientes, porque vai ser feito.
+  - Despensa e itens avulsos ficam só no celular, separados por conta. Os itens avulsos são de cada semana; os de semanas passadas são apagados.
 - **Salvar receita de outra pessoa** cria uma **cópia** no seu caderno, com o crédito do autor. As subreceitas vêm junto. Cópias não podem ser enviadas para a biblioteca.
 - **Biblioteca pública com moderação.** Ao marcar **Enviar para a biblioteca pública** (exige login), a receita e as subreceitas dela ficam **em análise** (`PENDING`). Você continua podendo usá-las na sua semana. Elas só aparecem em Explorar depois de **aprovadas** (`APPROVED`). Alterar uma receita aprovada a devolve para análise.
 - **Origem da receita.** Cada receita guarda o link do vídeo ou da receita original e identifica a plataforma (YouTube, Instagram, TikTok, Facebook, Pinterest ou site).
@@ -143,8 +146,9 @@ src/
   context/
     AuthProvider.tsx          sessão (opcional)
     DataProvider.tsx          estado do app + operações; escolhe celular ou conta
+    PantryProvider.tsx        despensa (o que tem em casa), só no celular
   lib/
-    shopping.ts               regras puras: lista de compras (ingredientes e onde são usados), subreceitas, ciclos
+    shopping.ts               regras puras: lista de compras (ingredientes e onde são usados, preparos prontos), subreceitas, ciclos
     repo/localRepo.ts         dados no celular (AsyncStorage)
     repo/remoteRepo.ts        dados na conta (Supabase)
     repo/migrate.ts           celular → conta no primeiro login
@@ -160,4 +164,4 @@ supabase/migrations/          SQL do banco (tabelas, RLS, funções)
 - **Catálogo embutido + atualizado.** O catálogo global vem dentro do app, com os mesmos IDs do banco, para o modo sem conta funcionar offline. Ao abrir, o app baixa o catálogo do servidor e guarda em cache, para que ingredientes aprovados depois apareçam sem build nova.
 - **IDs gerados no app (UUID).** Os dados locais sobem para a conta com os mesmos IDs. A migração pode ser repetida sem duplicar nada.
 - **Uma interface, duas implementações.** As telas usam só o `DataProvider`, que fala com uma interface `Repo` implementada pelo celular (`LocalRepo`) e pela conta (`RemoteRepo`).
-- **Segurança (RLS + triggers).** Receitas privadas e o plano da semana só são acessíveis pelo dono. A lista de compras (riscos e itens avulsos) não vai para o banco: fica só no celular. Visitantes sem login só leem receitas `APPROVED`. Ingredientes são somente leitura para o app. O trigger `recipes_guard_status` impede que usuários aprovem receitas e devolve para análise qualquer alteração em receita aprovada. `save_recipe` grava receita e itens numa transação e envia as subreceitas para análise junto.
+- **Segurança (RLS + triggers).** Receitas privadas e o plano da semana só são acessíveis pelo dono. A despensa e os itens avulsos da lista de compras não vão para o banco: ficam só no celular. Visitantes sem login só leem receitas `APPROVED`. Ingredientes são somente leitura para o app. O trigger `recipes_guard_status` impede que usuários aprovem receitas e devolve para análise qualquer alteração em receita aprovada. `save_recipe` grava receita e itens numa transação e envia as subreceitas para análise junto.

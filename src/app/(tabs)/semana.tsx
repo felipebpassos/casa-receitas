@@ -1,24 +1,42 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useMemo, useState, type ComponentProps } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { itemCount, PantryModal } from '@/components/PantryModal';
 import { RecipePicker } from '@/components/RecipePicker';
 import { ShoppingListModal } from '@/components/ShoppingListModal';
-import { colors, spacing } from '@/components/theme';
-import { Button, Chip, IconButton, styles } from '@/components/ui';
+import { colors, radius, spacing } from '@/components/theme';
+import { Chip, IconButton, styles } from '@/components/ui';
 import { WeekNavigator } from '@/components/WeekNavigator';
 import { useData } from '@/context/DataProvider';
+import { usePantry } from '@/context/PantryProvider';
+import { useShoppingList } from '@/hooks/useShoppingList';
 import { addDays, formatShort, today, weekDays, weekStartOf, weekdayName } from '@/lib/dates';
-import { shoppingItems } from '@/lib/shopping';
+import { readyPrepsUsed, shoppingItems } from '@/lib/shopping';
 
 export default function WeekScreen() {
   const data = useData();
   const [weekStart, setWeekStart] = useState(() => weekStartOf(today()));
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
+  const [pantryOpen, setPantryOpen] = useState(false);
+  const pantry = usePantry();
+  const shopping = useShoppingList(weekStart);
 
   const weekEnd = addDays(weekStart, 6);
   const plans = useMemo(() => data.mealPlans.filter((p) => p.date >= weekStart && p.date <= weekEnd), [data.mealPlans, weekStart, weekEnd]);
-  const items = useMemo(() => shoppingItems(plans.map((p) => ({ recipeId: p.recipeId, date: p.date })), data.needsContext), [plans, data.needsContext]);
+  const planned = useMemo(() => plans.map((p) => ({ recipeId: p.recipeId, date: p.date })), [plans]);
+  const items = useMemo(() => shoppingItems(planned, data.needsContext, pantry.preps), [planned, data.needsContext, pantry.preps]);
+  const readyPreps = useMemo(() => readyPrepsUsed(planned, data.needsContext, pantry.preps), [planned, data.needsContext, pantry.preps]);
+
+  // Resumo da lista: riscado = tem em casa (ingrediente na despensa, preparo pronto ou avulso marcado).
+  const listTotal = items.length + readyPreps.length;
+  const total = listTotal + shopping.extras.length;
+  const missing = items.filter((i) => !pantry.ingredients.has(i.ingredientId)).length + shopping.extras.filter((e) => !e.checked).length;
+  const listCaption = listTotal === 0 ? 'Adicione receitas aos dias para gerar a lista' : `${itemCount(total)} · ${missing ? `${missing === 1 ? 'falta' : 'faltam'} ${missing}` : 'nada falta'}`;
+  // Só o que ainda existe (preparo apagado ou ingrediente fora do catálogo não conta).
+  const pantryCount =
+    data.catalog.filter((i) => pantry.ingredients.has(i.id)).length + data.recipes.filter((r) => r.kind === 'PREP' && pantry.preps.has(r.id)).length;
   // Dias com receitas planejadas (de qualquer semana): pontinho no calendário.
   const plannedDates = useMemo(() => new Set(data.mealPlans.map((p) => p.date)), [data.mealPlans]);
 
@@ -61,10 +79,23 @@ export default function WeekScreen() {
           })}
         </View>
 
-        <Button title="Gerar lista de compras" icon="cart-outline" onPress={() => setListOpen(true)} disabled={items.length === 0} />
-        {items.length === 0 && (
-          <Text style={[styles.muted, { textAlign: 'center' }]}>Adicione receitas aos dias para gerar a lista de compras.</Text>
-        )}
+        {/* Cozinha: lista de compras da semana e despensa (o que tem em casa). */}
+        <View style={[styles.card, { padding: 0, marginTop: spacing.sm }]}>
+          <KitchenRow
+            icon="cart-outline"
+            title="Lista de compras"
+            caption={listCaption}
+            disabled={listTotal === 0}
+            onPress={() => setListOpen(true)}
+          />
+          <View style={styles.separator} />
+          <KitchenRow
+            icon="basket-outline"
+            title="Despensa"
+            caption={pantryCount ? `${itemCount(pantryCount)} em casa` : 'Marque o que você tem em casa'}
+            onPress={() => setPantryOpen(true)}
+          />
+        </View>
       </ScrollView>
 
       <RecipePicker
@@ -78,7 +109,53 @@ export default function WeekScreen() {
         }}
       />
 
-      <ShoppingListModal visible={listOpen} onClose={() => setListOpen(false)} weekStart={weekStart} items={items} />
+      <ShoppingListModal
+        visible={listOpen}
+        onClose={() => setListOpen(false)}
+        weekStart={weekStart}
+        items={items}
+        readyPreps={readyPreps}
+        shopping={shopping}
+      />
+      <PantryModal visible={pantryOpen} onClose={() => setPantryOpen(false)} />
     </View>
   );
 }
+
+function KitchenRow({
+  icon,
+  title,
+  caption,
+  disabled,
+  onPress,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  caption: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      accessibilityLabel={`${title}. ${caption}`}
+      style={({ pressed }) => [styles.row, { gap: spacing.md, padding: spacing.md }, pressed && { backgroundColor: colors.primaryLight }]}
+    >
+      <View style={[local.icon, disabled && { backgroundColor: colors.surface }]}>
+        <Ionicons name={icon} size={20} color={disabled ? colors.muted : colors.primary} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.body, { fontWeight: '700' }, disabled && { color: colors.muted }]}>{title}</Text>
+        <Text style={styles.muted}>{caption}</Text>
+      </View>
+      {!disabled && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
+    </Pressable>
+  );
+}
+
+const local = StyleSheet.create({
+  icon: { width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+});

@@ -12,6 +12,7 @@ import { colors, fonts } from '@/components/theme';
 import { Button, styles } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/context/AuthProvider';
 import { DataProvider, useData } from '@/context/DataProvider';
+import { PantryProvider } from '@/context/PantryProvider';
 
 /** Telas apresentadas como folha (ver `Sheet`): sem cabeçalho nem animação nativa, fundo transparente. */
 const SHEET_OPTIONS = {
@@ -104,10 +105,12 @@ export default function RootLayout() {
     <AuthProvider>
       <StatusBar style="dark" />
       <DataProvider>
-        <Gate />
-        <UsernameGate />
-        <ConfirmHost />
-        <ToastHost />
+        <PantryProvider>
+          <Gate />
+          <UsernameGate />
+          <ConfirmHost />
+          <ToastHost />
+        </PantryProvider>
       </DataProvider>
     </AuthProvider>
   );

@@ -7,8 +7,15 @@ import { emptyWeekList, pruneWeeks, type ListStore, type WeekList } from '@/lib/
 
 const keyFor = (userId: string | null) => `receitas-de-casa:shopping:v1:${userId ?? 'local'}`;
 
+/** Só os itens avulsos: os riscos dos ingredientes, guardados aqui antes, agora são a despensa. */
+const readStore = (raw: string | null): ListStore => {
+  const parsed = raw ? (JSON.parse(raw) as Record<string, Partial<WeekList>>) : {};
+  const store = Object.fromEntries(Object.entries(parsed).map(([week, list]) => [week, { extras: list?.extras ?? [] }]));
+  return pruneWeeks(store, weekStartOf(today()));
+};
+
 /**
- * Riscos e itens avulsos da lista de compras de uma semana.
+ * Itens avulsos da lista de compras de uma semana (detergente etc.).
  * Ficam só neste celular (AsyncStorage), nunca no banco. Semanas passadas são descartadas.
  */
 export function useShoppingList(weekStart: string) {
@@ -19,7 +26,7 @@ export function useShoppingList(weekStart: string) {
   useEffect(() => {
     let cancelled = false;
     AsyncStorage.getItem(storageKey).then(
-      (raw) => !cancelled && setStore(raw ? pruneWeeks(JSON.parse(raw) as ListStore, weekStartOf(today())) : {}),
+      (raw) => !cancelled && setStore(readStore(raw)),
       () => undefined,
     );
     return () => {
@@ -40,16 +47,12 @@ export function useShoppingList(weekStart: string) {
   const list = store[weekStart] ?? emptyWeekList();
 
   return {
-    list,
-    setChecked: (keys: string[], checked: boolean) =>
-      update((w) => {
-        const rest = w.checked.filter((k) => !keys.includes(k));
-        return { ...w, checked: checked ? [...rest, ...keys] : rest };
-      }),
+    extras: list.extras,
     addExtra: (name: string, quantity: number | null, unit: string | null) =>
       update((w) => ({ ...w, extras: [...w.extras, { id: newId(), name: name.trim(), quantity, unit, checked: false }] })),
     toggleExtra: (id: string) => update((w) => ({ ...w, extras: w.extras.map((e) => (e.id === id ? { ...e, checked: !e.checked } : e)) })),
     removeExtra: (id: string) => update((w) => ({ ...w, extras: w.extras.filter((e) => e.id !== id) })),
-    reset: () => update(() => emptyWeekList()),
   };
 }
+
+export type ShoppingList = ReturnType<typeof useShoppingList>;

@@ -6,7 +6,9 @@ import {
   formatQuantity,
   inferKind,
   normalizeSearch,
+  pantryFromLegacyLists,
   pruneWeeks,
+  readyPrepsUsed,
   shoppingItems,
   shoppingListText,
   type NeedsContext,
@@ -144,19 +146,58 @@ test('receita só com preparo não gera item vazio; ciclo e receita apagada não
   assert.deepEqual(shoppingItems([{ recipeId: 'sumiu', date: null }], ctx(all)), []);
 });
 
-test('texto para compartilhar: só os ingredientes não riscados, sem quantidade, e os avulsos', () => {
+test('preparo pronto usado numa receita: os ingredientes dele saem da lista, os da receita ficam', () => {
+  const ready = new Set(['molho']);
+  const planned = [
+    { recipeId: 'lasanha', date: QUA },
+    { recipeId: 'macarrao', date: SEX },
+  ];
+  const items = shoppingItems(planned, ctx(all), ready);
+  assert.deepEqual(items.map((i) => i.ingredientId), ['macarrao', 'massa', 'mussarela']);
+  assert.deepEqual(readyPrepsUsed(planned, ctx(all), ready), [
+    { recipeId: 'molho', name: 'Molho bolonhesa', partOf: ['Lasanha', 'Macarrão à bolonhesa'], dates: [QUA, SEX] },
+  ]);
+  // Sem o preparo na despensa, nada muda.
+  assert.deepEqual(readyPrepsUsed(planned, ctx(all), new Set()), []);
+  assert.ok(shoppingItems(planned, ctx(all)).some((i) => i.ingredientId === 'carne'));
+});
+
+test('preparo pronto: ingrediente que também é da receita continua na lista, só sem o uso do preparo', () => {
+  const arroz: RecipeLike = { id: 'arroz', name: 'Arroz', kind: 'PREP', items: [ing('arroz', 200, 'g'), ing('cebola', 1, 'unidade')] };
+  const bife: RecipeLike = { id: 'bife', name: 'Bife acebolado', kind: 'RECIPE', items: [ing('bife', 500, 'g'), ing('cebola', 1, 'unidade'), sub('arroz')] };
+  const items = shoppingItems([{ recipeId: 'bife', date: QUA }], ctx([arroz, bife]), new Set(['arroz']));
+  assert.deepEqual(items.map((i) => i.ingredientId), ['bife', 'cebola']);
+  assert.deepEqual(item(items, 'cebola').uses.map((u) => u.recipeId), ['bife']);
+});
+
+test('preparo pronto planejado direto no dia: os ingredientes entram (ele vai ser feito)', () => {
+  const ready = new Set(['molho']);
+  const planned = [{ recipeId: 'molho', date: SEG }];
+  assert.deepEqual(shoppingItems(planned, ctx(all), ready).map((i) => i.ingredientId), ['carne', 'cebola', 'tomate']);
+  assert.deepEqual(readyPrepsUsed(planned, ctx(all), ready), []);
+});
+
+test('texto para compartilhar: só o que não tem em casa, sem quantidade, e os avulsos', () => {
   const items = shoppingItems([{ recipeId: 'lasanha', date: null }], ctx(all));
-  const text = shoppingListText('Lista', items, {
-    // Risco no formato antigo (receita|ingrediente|unidade) não vale mais.
-    checked: ['mussarela', 'carne', 'lasanha|massa|pacote'],
-    extras: [
-      { id: 'e1', name: 'Detergente', quantity: 2, unit: 'unidade', checked: false },
-      { id: 'e2', name: 'Esponja', quantity: null, unit: null, checked: true },
-    ],
-  });
+  const extras = [
+    { id: 'e1', name: 'Detergente', quantity: 2, unit: 'unidade', checked: false },
+    { id: 'e2', name: 'Esponja', quantity: null, unit: null, checked: true },
+  ];
+  const text = shoppingListText('Lista', items, new Set(['mussarela', 'carne']), extras);
   assert.equal(text, 'Lista\n\n• Cebola\n• Massa de lasanha\n• Tomate\n\nOutros itens\n• Detergente 2 unidades');
-  assert.equal(shoppingListText('Lista', items, { checked: items.map((i) => i.ingredientId), extras: [] }), '');
-  assert.equal(shoppingListText('Lista', [], { checked: [], extras: [] }), '');
+  assert.equal(shoppingListText('Lista', items, new Set(items.map((i) => i.ingredientId)), []), '');
+  assert.equal(shoppingListText('Lista', [], new Set(), []), '');
+});
+
+test('despensa inicial: riscos das listas desta semana em diante, sem o formato antigo', () => {
+  const store = {
+    '2026-11-02': { checked: ['velho'], extras: [] },
+    '2026-11-09': { checked: ['alho', 'lasanha|massa|pacote'], extras: [] },
+    '2026-11-16': { checked: ['alho', 'sal'], extras: [] },
+    '2026-11-23': { extras: [] },
+  };
+  assert.deepEqual(pantryFromLegacyLists(store, '2026-11-09'), { ingredients: ['alho', 'sal'], preps: [] });
+  assert.deepEqual(pantryFromLegacyLists({}, '2026-11-09'), { ingredients: [], preps: [] });
 });
 
 test('normalizeSearch ignora acentos, maiúsculas, hífens e espaços repetidos', () => {
@@ -185,7 +226,7 @@ test('formatQuantity flexiona a unidade no plural a partir de 2 e mostra kg e l'
 });
 
 test('listas de semanas passadas são descartadas', () => {
-  const store = { '2026-11-02': { checked: ['a'], extras: [] }, '2026-11-09': { checked: ['b'], extras: [] }, '2026-11-16': { checked: [], extras: [] } };
+  const store = { '2026-11-02': { extras: [] }, '2026-11-09': { extras: [] }, '2026-11-16': { extras: [] } };
   assert.deepEqual(Object.keys(pruneWeeks(store, '2026-11-09')), ['2026-11-09', '2026-11-16']);
 });
 

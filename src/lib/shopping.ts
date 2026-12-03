@@ -116,13 +116,17 @@ export function normalizeSearch(value: string): string {
     .trim();
 }
 
+/** Preparo pronto (na despensa) usado numa receita da semana: os ingredientes dele não entram na lista. */
+export type ReadyPrep = { recipeId: string; name: string; /** Receitas que usam o preparo. */ partOf: string[]; dates: string[] };
+
 /**
  * Lista de compras: cada ingrediente necessário uma vez, em ordem alfabética e sem quantidade
  * (o preparo entra inteiro mesmo quando a receita usa só uma parte, então somar enganaria).
  * Para cada ingrediente, onde ele é usado: a receita ou o preparo que o leva, e em que dias.
- * Ciclos entre receitas são ignorados com segurança.
+ * Preparo pronto (`readyPreps`) usado dentro de outra receita não traz os ingredientes dele;
+ * planejado direto no dia, traz (vai ser feito). Ciclos entre receitas são ignorados com segurança.
  */
-export function shoppingItems(planned: PlannedRecipe[], ctx: NeedsContext): ShoppingItem[] {
+export function shoppingItems(planned: PlannedRecipe[], ctx: NeedsContext, readyPreps: ReadonlySet<string> = new Set()): ShoppingItem[] {
   const items = new Map<string, { ingredientId: string; name: string; uses: Map<string, IngredientUse> }>();
 
   const visit = (recipe: RecipeLike, parent: RecipeLike | null, date: string | null, path: Set<string>) => {
@@ -141,7 +145,7 @@ export function shoppingItems(planned: PlannedRecipe[], ctx: NeedsContext): Shop
         if (!parent) use.planned = true;
         else if (!use.partOf.includes(parent.name)) use.partOf.push(parent.name);
         if (date && !use.dates.includes(date)) use.dates.push(date);
-      } else if (item.subRecipeId && !path.has(item.subRecipeId)) {
+      } else if (item.subRecipeId && !path.has(item.subRecipeId) && !readyPreps.has(item.subRecipeId)) {
         const sub = ctx.getRecipe(item.subRecipeId);
         if (sub) visit(sub, recipe, date, new Set(path).add(sub.id));
       }
@@ -165,34 +169,90 @@ export function shoppingItems(planned: PlannedRecipe[], ctx: NeedsContext): Shop
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-// ------------------------------------------------------------ lista de compras (só no celular)
+/**
+ * Preparos prontos (na despensa) usados dentro das receitas da semana, em ordem alfabética:
+ * entram na lista já riscados, no lugar dos ingredientes deles.
+ */
+export function readyPrepsUsed(planned: PlannedRecipe[], ctx: NeedsContext, readyPreps: ReadonlySet<string>): ReadyPrep[] {
+  const used = new Map<string, ReadyPrep>();
+
+  const visit = (recipe: RecipeLike, date: string | null, path: Set<string>) => {
+    for (const item of recipe.items) {
+      const subId = item.subRecipeId;
+      if (!subId || path.has(subId)) continue;
+      const sub = ctx.getRecipe(subId);
+      if (!sub) continue;
+      if (!readyPreps.has(subId)) {
+        visit(sub, date, new Set(path).add(subId));
+        continue;
+      }
+      let prep = used.get(subId);
+      if (!prep) {
+        prep = { recipeId: subId, name: sub.name, partOf: [], dates: [] };
+        used.set(subId, prep);
+      }
+      if (!prep.partOf.includes(recipe.name)) prep.partOf.push(recipe.name);
+      if (date && !prep.dates.includes(date)) prep.dates.push(date);
+    }
+  };
+
+  for (const p of planned) {
+    const recipe = ctx.getRecipe(p.recipeId);
+    if (recipe) visit(recipe, p.date, new Set([recipe.id]));
+  }
+
+  return [...used.values()].map((p) => ({ ...p, dates: [...p.dates].sort() })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+// ------------------------------------------------------------ despensa e lista de compras (só no celular)
+
+/**
+ * O que a pessoa tem em casa (sem quantidade). Riscar na lista de compras é marcar aqui,
+ * e vale para todas as semanas.
+ */
+export type Pantry = { ingredients: string[]; preps: string[] };
+
+export const emptyPantry = (): Pantry => ({ ingredients: [], preps: [] });
 
 /** Item avulso da lista (detergente etc.). */
 export type ListExtra = { id: string; name: string; quantity: number | null; unit: string | null; checked: boolean };
 
-/** Estado da lista de uma semana. Riscos: ids dos ingredientes. */
-export type WeekList = { checked: string[]; extras: ListExtra[] };
+/** Estado da lista de uma semana: os itens avulsos. Os riscos dos ingredientes são a despensa. */
+export type WeekList = { extras: ListExtra[] };
 
 /** Listas salvas no celular, por início da semana. */
 export type ListStore = Record<string, WeekList>;
 
-export const emptyWeekList = (): WeekList => ({ checked: [], extras: [] });
+export const emptyWeekList = (): WeekList => ({ extras: [] });
 
 /** Descarta as listas de semanas que já passaram. */
 export function pruneWeeks(store: ListStore, currentWeekStart: string): ListStore {
   return Object.fromEntries(Object.entries(store).filter(([week]) => week >= currentWeekStart));
 }
 
-/** Texto para compartilhar (WhatsApp etc.): só o que ainda não foi riscado. Vazio se não falta nada. */
-export function shoppingListText(title: string, items: ShoppingItem[], list: WeekList): string {
-  const checked = new Set(list.checked);
+/**
+ * Despensa inicial de quem usava a lista antes dela existir: os ingredientes riscados nas listas
+ * desta semana em diante (os riscos eram guardados por semana). Riscos no formato antigo
+ * (receita|ingrediente|unidade) são descartados.
+ */
+export function pantryFromLegacyLists(store: Record<string, { checked?: unknown; extras?: unknown }>, currentWeekStart: string): Pantry {
+  const ids = new Set<string>();
+  for (const [week, list] of Object.entries(store)) {
+    if (week < currentWeekStart || !Array.isArray(list?.checked)) continue;
+    for (const id of list.checked) if (typeof id === 'string' && !id.includes('|')) ids.add(id);
+  }
+  return { ingredients: [...ids], preps: [] };
+}
+
+/** Texto para compartilhar (WhatsApp etc.): só o que ainda não tem em casa. Vazio se não falta nada. */
+export function shoppingListText(title: string, items: ShoppingItem[], have: ReadonlySet<string>, extrasList: ListExtra[]): string {
   const sections: string[] = [];
 
-  const pending = items.filter((i) => !checked.has(i.ingredientId));
+  const pending = items.filter((i) => !have.has(i.ingredientId));
   if (pending.length) sections.push(pending.map((i) => `• ${i.name}`).join('\n'));
 
   // Itens avulsos levam a quantidade que a pessoa digitou.
-  const extras = list.extras.filter((e) => !e.checked);
+  const extras = extrasList.filter((e) => !e.checked);
   if (extras.length) {
     const line = (e: ListExtra) => {
       const qty = formatQuantity(e.quantity, e.unit);
