@@ -145,6 +145,121 @@
     "unit": "g"
   },
   {
+    "id": "e2fcda74-30e0-4371-9e32-bd721996a17c",
+    "name": "Arroz japonês",
+    "unit": "g"
+  },
+  {
+    "id": "61fea2b2-0775-400c-8578-ee9309d4d5aa",
+    "name": "Arroz basmati",
+    "unit": "g"
+  },
+  {
+    "id": "b8799413-9ff6-4534-a861-a3251062801d",
+    "name": "Arroz parboilizado",
+    "unit": "g"
+  },
+  {
+    "id": "dcf2b7d3-e8d5-4f03-a343-60c5e90ab9ad",
+    "name": "Arroz negro",
+    "unit": "g"
+  },
+  {
+    "id": "a19a950f-4082-4867-ae55-2b3d125e9997",
+    "name": "Feijão-fradinho",
+    "unit": "g"
+  },
+  {
+    "id": "004e8d3e-33a9-43e0-8940-58e9d33eb875",
+    "name": "Feijão vermelho",
+    "unit": "g"
+  },
+  {
+    "id": "592be685-c589-4f84-a89d-7e2117e6ec49",
+    "name": "Lentilha vermelha",
+    "unit": "g"
+  },
+  {
+    "id": "e707bd9f-36cf-4f41-a9e4-73d2a6872447",
+    "name": "Trigo para quibe",
+    "unit": "g"
+  },
+  {
+    "id": "cade7b07-0eef-46a5-a3c2-71b10d592e64",
+    "name": "Cevadinha",
+    "unit": "g"
+  },
+  {
+    "id": "8a94ec1b-4bb2-48c1-aba8-8514659e25d5",
+    "name": "Milho para pipoca",
+    "unit": "g"
+  },
+  {
+    "id": "009a178e-5d3b-4de5-afd1-0c4da779956d",
+    "name": "Farinha de arroz",
+    "unit": "g"
+  },
+  {
+    "id": "e2680bc2-4470-4dba-90d1-c762297715a2",
+    "name": "Farinha de amêndoas",
+    "unit": "g"
+  },
+  {
+    "id": "ee112fb4-995f-46bf-b089-97e0c6293d5e",
+    "name": "Farinha de milho",
+    "unit": "g"
+  },
+  {
+    "id": "a8e6b406-f7c1-4d58-9567-d507dd2a07fc",
+    "name": "Fécula de batata",
+    "unit": "g"
+  },
+  {
+    "id": "5ab1dd4b-8ce1-4e71-a827-07867c3be3fc",
+    "name": "Massa folhada",
+    "unit": "pacote"
+  },
+  {
+    "id": "298f6f7a-9906-4402-9710-99bbb315fd5b",
+    "name": "Massa filo",
+    "unit": "pacote"
+  },
+  {
+    "id": "7e915cb5-6d0b-465a-98ed-0f68be19d1fe",
+    "name": "Espaguete",
+    "unit": "g"
+  },
+  {
+    "id": "2f7637fc-f9f3-43ee-b110-fea966eba79e",
+    "name": "Penne",
+    "unit": "g"
+  },
+  {
+    "id": "72386d5e-30f7-49f9-b2ea-25910e399366",
+    "name": "Nhoque",
+    "unit": "g"
+  },
+  {
+    "id": "84be3672-7576-43e1-a86b-78349307a7a0",
+    "name": "Macarrão de arroz",
+    "unit": "g"
+  },
+  {
+    "id": "81ed2489-2f42-49ee-b60f-06174f0827f9",
+    "name": "Macarrão para yakissoba",
+    "unit": "g"
+  },
+  {
+    "id": "35cc4c28-3f4e-4ab5-a87f-9ea2a3f3fcc2",
+    "name": "Tortilha",
+    "unit": "unidade"
+  },
+  {
+    "id": "726077db-6ffb-43e5-9011-06247ffee8e8",
+    "name": "Pão italiano",
+    "unit": "unidade"
+  },
+  {
     "id": "9c45ccfb-d02f-4309-877c-3a9b097baca6",
     "name": "Carne moída",
     "unit": "g"
@@ -430,6 +545,106 @@
     "unit": "g"
   },
   {
+    "id": "a0ba9dae-b70a-41fb-8fc6-6b0d543be5c5",
+    "name": "Wagyu",
+    "unit": "g"
+  },
+  {
+    "id": "fda95f1f-9a28-4a6e-a396-b46081739f61",
+    "name": "Cordeiro",
+    "unit": "g"
+  },
+  {
+    "id": "823d3f42-2f98-4cab-bf7e-430f3a988b7c",
+    "name": "Pato",
+    "unit": "g"
+  },
+  {
+    "id": "1cc58ea7-d74c-40f3-b5b8-a2c44ad17109",
+    "name": "Codorna",
+    "unit": "unidade"
+  },
+  {
+    "id": "024ebaf1-acee-44a4-9f42-c0d4716c115e",
+    "name": "Ovos de codorna",
+    "unit": "unidade"
+  },
+  {
+    "id": "a06b18fd-28c3-4d94-bb7f-6b7b445cb1e1",
+    "name": "Rabada",
+    "unit": "g"
+  },
+  {
+    "id": "af518d55-3b57-4663-aa44-47d570ea5190",
+    "name": "Ossobuco",
+    "unit": "g"
+  },
+  {
+    "id": "e5e46968-ad05-45b1-bf83-42cdeeae6b63",
+    "name": "Língua bovina",
+    "unit": "g"
+  },
+  {
+    "id": "b5783bef-991d-42f3-946a-83b3c9d6c735",
+    "name": "Linguiça de frango",
+    "unit": "g"
+  },
+  {
+    "id": "128748a3-8b26-4598-b3e9-548af644b8f3",
+    "name": "Copa",
+    "unit": "g"
+  },
+  {
+    "id": "70865396-5fc9-4dd2-ac6b-2fec4a260d57",
+    "name": "Pancetta",
+    "unit": "g"
+  },
+  {
+    "id": "cd0f58b1-bd34-4919-8f46-fc8a3b1a199a",
+    "name": "Presunto cru",
+    "unit": "g"
+  },
+  {
+    "id": "b0096d28-67b0-4aa5-8fc0-6e6637a09de5",
+    "name": "Mortadela",
+    "unit": "g"
+  },
+  {
+    "id": "7b0bfb3e-6c36-449e-9647-2d4908a58c98",
+    "name": "Pintado",
+    "unit": "g"
+  },
+  {
+    "id": "0b42d9d5-56b1-4bf5-bfcd-bc63869fd5e0",
+    "name": "Tambaqui",
+    "unit": "g"
+  },
+  {
+    "id": "ec62f2c4-a8f6-476b-bda8-bdd89e1a99f2",
+    "name": "Pirarucu",
+    "unit": "g"
+  },
+  {
+    "id": "6c1443a2-2f72-44b0-81c0-981859e173b2",
+    "name": "Sardinha fresca",
+    "unit": "g"
+  },
+  {
+    "id": "986730c8-1c61-4682-b1c4-a30c10fc471c",
+    "name": "Aliche",
+    "unit": "g"
+  },
+  {
+    "id": "dc87a5f3-6492-42a0-aae2-f2f5d984266f",
+    "name": "Ostra",
+    "unit": "unidade"
+  },
+  {
+    "id": "3efaf4f2-4516-4fe6-90e6-694671fdff19",
+    "name": "Lagosta",
+    "unit": "g"
+  },
+  {
     "id": "00eeae91-18ff-47ec-9238-918065e9c136",
     "name": "Leite",
     "unit": "ml"
@@ -558,6 +773,66 @@
     "id": "516c83dd-bfbe-4e75-b706-849ba6aa9b72",
     "name": "Manteiga ghee",
     "unit": "g"
+  },
+  {
+    "id": "0e60b5cb-c0de-4d2e-a1ca-70eca0b5ea83",
+    "name": "Queijo cheddar",
+    "unit": "g"
+  },
+  {
+    "id": "10941b69-8fb7-4c53-80eb-b470a74b1229",
+    "name": "Queijo feta",
+    "unit": "g"
+  },
+  {
+    "id": "5e0a0825-7300-4f2e-b63c-846112ef7ef8",
+    "name": "Queijo pecorino",
+    "unit": "g"
+  },
+  {
+    "id": "06e6f183-2208-489e-9c7e-1974b2570604",
+    "name": "Queijo emmental",
+    "unit": "g"
+  },
+  {
+    "id": "8f1dcfdb-521e-47d0-9ce9-7bcff39c27fc",
+    "name": "Queijo canastra",
+    "unit": "g"
+  },
+  {
+    "id": "1c663ad9-6d39-4d22-988e-c5d0018d54ba",
+    "name": "Queijo cottage",
+    "unit": "g"
+  },
+  {
+    "id": "1c44239d-27fb-4b4c-b9d8-361a27d7bc5a",
+    "name": "Mussarela de búfala",
+    "unit": "g"
+  },
+  {
+    "id": "274f2da8-cd94-477d-88d5-a76e6c1c4ae7",
+    "name": "Nata",
+    "unit": "g"
+  },
+  {
+    "id": "65734a86-48c0-4217-be8a-90a3ef919b5e",
+    "name": "Coalhada seca",
+    "unit": "g"
+  },
+  {
+    "id": "7a8926b6-bd14-4aa3-88d8-a6aa4bd0e7f5",
+    "name": "Creme azedo",
+    "unit": "g"
+  },
+  {
+    "id": "4029d40c-0e06-44d2-9338-c2e7f8f2a9c2",
+    "name": "Leite de amêndoas",
+    "unit": "ml"
+  },
+  {
+    "id": "18785526-8e8a-49eb-a515-3cf96293d2b8",
+    "name": "Leite de aveia",
+    "unit": "ml"
   },
   {
     "id": "d8346732-142a-4d4f-a795-cfb13de5a224",
@@ -882,6 +1157,166 @@
   {
     "id": "b7eef66c-c510-44a7-b6f6-1dde1b08d424",
     "name": "Funcho",
+    "unit": "unidade"
+  },
+  {
+    "id": "d55bbae9-d730-4dda-b8a2-fb50111a8b1e",
+    "name": "Acelga",
+    "unit": "maço"
+  },
+  {
+    "id": "505f3634-c74f-49cd-86bc-fec4b6d4e092",
+    "name": "Repolho roxo",
+    "unit": "unidade"
+  },
+  {
+    "id": "c24b891c-b56f-44a7-bbe4-bf7f91a59baf",
+    "name": "Capim-limão",
+    "unit": "maço"
+  },
+  {
+    "id": "951ff47a-a0cf-4b0f-bd7b-ecf23f726802",
+    "name": "Salsão",
+    "unit": "maço"
+  },
+  {
+    "id": "f4cb16af-4e5b-4a1e-8d83-ff706f28838c",
+    "name": "Couve kale",
+    "unit": "maço"
+  },
+  {
+    "id": "795ef016-0c91-4bfa-8252-d6884bfbe84e",
+    "name": "Escarola",
+    "unit": "maço"
+  },
+  {
+    "id": "04ee258b-1f04-4330-8b75-a47dbae060a8",
+    "name": "Alcachofra",
+    "unit": "unidade"
+  },
+  {
+    "id": "8660d5c8-7beb-452e-9eeb-733598c04b80",
+    "name": "Nabo",
+    "unit": "unidade"
+  },
+  {
+    "id": "65913f10-0240-4be9-bdcf-8a24aefe5ae2",
+    "name": "Jiló",
+    "unit": "unidade"
+  },
+  {
+    "id": "041b3d67-158f-4739-ad16-aa0d437894b6",
+    "name": "Maxixe",
+    "unit": "g"
+  },
+  {
+    "id": "9146d55e-bc41-4b09-a33b-c722d396f47f",
+    "name": "Broto de feijão",
+    "unit": "g"
+  },
+  {
+    "id": "f07a6328-a48a-4078-9956-db9a924c3965",
+    "name": "Ervilha torta",
+    "unit": "g"
+  },
+  {
+    "id": "bcaabee9-e784-4057-993a-96c84b88b306",
+    "name": "Espiga de milho",
+    "unit": "unidade"
+  },
+  {
+    "id": "c54642e5-4099-42d2-816b-66b37f0a86f7",
+    "name": "Alga nori",
+    "unit": "unidade"
+  },
+  {
+    "id": "15825758-9286-4cdd-83d3-4ab52ed216ba",
+    "name": "Alga wakame",
+    "unit": "g"
+  },
+  {
+    "id": "e751e054-9a4c-43b4-9e05-fbc8d2b10ca7",
+    "name": "Alga kombu",
+    "unit": "g"
+  },
+  {
+    "id": "6bce1cea-8449-41b8-be46-7696039d0f96",
+    "name": "Pêssego",
+    "unit": "unidade"
+  },
+  {
+    "id": "e2d9414d-37be-429e-abfe-bfcbbd416cd8",
+    "name": "Figo",
+    "unit": "unidade"
+  },
+  {
+    "id": "7766bfae-d3e2-4ecb-9dd3-7e4937fd747e",
+    "name": "Kiwi",
+    "unit": "unidade"
+  },
+  {
+    "id": "f07a8993-dfe3-43d6-8395-8dd9c657dbf6",
+    "name": "Pera",
+    "unit": "unidade"
+  },
+  {
+    "id": "27ed2e4a-0761-4dec-8040-3def6878296b",
+    "name": "Melancia",
+    "unit": "unidade"
+  },
+  {
+    "id": "ddbed0bb-a081-4d9e-b4ec-a1197f3bc7d7",
+    "name": "Melão",
+    "unit": "unidade"
+  },
+  {
+    "id": "e93cd0f3-ea57-49ae-b702-a47b41e6f2c2",
+    "name": "Goiaba",
+    "unit": "unidade"
+  },
+  {
+    "id": "027dc6b8-7f23-4d37-8ccf-eaf0c59b5d87",
+    "name": "Mirtilo",
+    "unit": "g"
+  },
+  {
+    "id": "358c7192-b476-488c-b52a-5dad51ef5045",
+    "name": "Framboesa",
+    "unit": "g"
+  },
+  {
+    "id": "f101dc8b-b591-4f3d-900f-c3081ace9f6c",
+    "name": "Amora",
+    "unit": "g"
+  },
+  {
+    "id": "10820024-33f8-4772-8d32-210dc255f420",
+    "name": "Romã",
+    "unit": "unidade"
+  },
+  {
+    "id": "b0b20975-19da-4ef1-8d2c-7ed14dc5fd1b",
+    "name": "Caqui",
+    "unit": "unidade"
+  },
+  {
+    "id": "eaa9f6be-a5f2-4b50-948a-94b58a292041",
+    "name": "Ameixa",
+    "unit": "unidade"
+  },
+  {
+    "id": "1cde2966-b1d9-402f-ba92-d72c3bb9b935",
+    "name": "Tangerina",
+    "unit": "unidade"
+  },
+  {
+    "id": "b66e10c9-3f0c-46fe-ab7b-b077d0d863bd",
+    "name": "Polpa de açaí",
+    "unit": "g"
+  },
+  {
+    "id": "3fc6e754-31a9-40ae-a390-546fb5153f06",
+    "name": "Coco seco",
     "unit": "unidade"
   },
   {
@@ -1290,6 +1725,126 @@
     "unit": "ml"
   },
   {
+    "id": "b5af1935-5445-4355-a2f1-b23bee5b2875",
+    "name": "Zaatar",
+    "unit": "g"
+  },
+  {
+    "id": "5125c97a-8e45-4cf4-91d6-939252050bec",
+    "name": "Zimbro",
+    "unit": "g"
+  },
+  {
+    "id": "7b7aac6b-a67b-4d98-8cef-9d5964c28434",
+    "name": "Wasabi",
+    "unit": "g"
+  },
+  {
+    "id": "4523a684-5522-46be-ac2c-4b3dd2d15e31",
+    "name": "Sumac",
+    "unit": "g"
+  },
+  {
+    "id": "173032e3-7eda-47cf-9fc9-b0eedfcc9fd8",
+    "name": "Açafrão (pistilos)",
+    "unit": "g"
+  },
+  {
+    "id": "791eac2d-ee16-4e71-8936-ff43fdee2645",
+    "name": "Cumaru",
+    "unit": "g"
+  },
+  {
+    "id": "9c72bb7e-622b-4da4-b08f-fc5ac1be1642",
+    "name": "Fava de baunilha",
+    "unit": "unidade"
+  },
+  {
+    "id": "4dc49108-24fa-4784-82ec-15cb15d50f7f",
+    "name": "Raiz-forte",
+    "unit": "g"
+  },
+  {
+    "id": "68c778ac-b899-496d-abee-c02c62e162d3",
+    "name": "Gochujang",
+    "unit": "g"
+  },
+  {
+    "id": "a1dfb819-c54b-4fc7-a73a-e348b8d9edb8",
+    "name": "Molho de peixe",
+    "unit": "ml"
+  },
+  {
+    "id": "7d216641-6245-41be-a6d6-0622183cf96f",
+    "name": "Sriracha",
+    "unit": "ml"
+  },
+  {
+    "id": "3ada4389-bd91-4c2a-a6fe-cdba4d443dde",
+    "name": "Molho hoisin",
+    "unit": "ml"
+  },
+  {
+    "id": "92a3c491-a6b1-49b8-9f09-57601e555530",
+    "name": "Pasta de curry",
+    "unit": "g"
+  },
+  {
+    "id": "42fe3115-e774-445c-b03f-d37081a760a8",
+    "name": "Harissa",
+    "unit": "g"
+  },
+  {
+    "id": "e5352c7f-ff3f-4a05-bc01-7feb7f4333c5",
+    "name": "Saquê",
+    "unit": "ml"
+  },
+  {
+    "id": "e8346f61-542e-4a29-8888-dec99081d6e5",
+    "name": "Cachaça",
+    "unit": "ml"
+  },
+  {
+    "id": "e4cc78df-3592-48ee-bd51-f25e27510f50",
+    "name": "Conhaque",
+    "unit": "ml"
+  },
+  {
+    "id": "e3dc04a3-c8b5-4e1f-a73e-fb52ecf95584",
+    "name": "Vinho do Porto",
+    "unit": "ml"
+  },
+  {
+    "id": "51d311a0-37dc-4085-b345-8f51cba7d9ee",
+    "name": "Rum",
+    "unit": "ml"
+  },
+  {
+    "id": "d914900d-29b8-41ee-8f2f-cfa4bf4afa23",
+    "name": "Vinagre de vinho tinto",
+    "unit": "ml"
+  },
+  {
+    "id": "205173cd-5664-4ff9-bbea-33b8558f20af",
+    "name": "Vinagre de vinho branco",
+    "unit": "ml"
+  },
+  {
+    "id": "87a264b7-927a-4192-af85-93cbd72d97bb",
+    "name": "Óleo de coco",
+    "unit": "ml"
+  },
+  {
+    "id": "05e101b5-1b00-433d-b913-9071299c8188",
+    "name": "Banha de porco",
+    "unit": "g"
+  },
+  {
+    "id": "1fa23102-f8e8-45a9-8227-f948e3c79f3d",
+    "name": "Creme de coco",
+    "unit": "ml"
+  },
+  {
     "id": "600125c8-10c6-44af-b48c-a3f950aeb3ad",
     "name": "Fermento em pó",
     "unit": "g"
@@ -1393,5 +1948,170 @@
     "id": "86848169-283e-42cb-921c-efe72c0e01d3",
     "name": "Água quente",
     "unit": "ml"
+  },
+  {
+    "id": "69140c37-4c01-4587-bdbf-8ce5f4d506b0",
+    "name": "Pistache",
+    "unit": "g"
+  },
+  {
+    "id": "a7de8b89-877a-422a-b70f-e97e767af87e",
+    "name": "Amêndoas",
+    "unit": "g"
+  },
+  {
+    "id": "60a409cb-843a-41ee-a732-26933902a89f",
+    "name": "Avelã",
+    "unit": "g"
+  },
+  {
+    "id": "e49a3ffe-2b50-409f-a1a1-56cbc32193f9",
+    "name": "Macadâmia",
+    "unit": "g"
+  },
+  {
+    "id": "2328616b-c61c-4ae7-bc8d-8c521200bfe1",
+    "name": "Noz-pecã",
+    "unit": "g"
+  },
+  {
+    "id": "e55b2098-0ab1-4ab3-bb8e-b3dee43c6602",
+    "name": "Semente de girassol",
+    "unit": "g"
+  },
+  {
+    "id": "2cf0d8c4-5071-40df-a08c-4ef8e4d75ba3",
+    "name": "Semente de abóbora",
+    "unit": "g"
+  },
+  {
+    "id": "2285e18b-334c-49d8-8df4-bfa43638422e",
+    "name": "Chia",
+    "unit": "g"
+  },
+  {
+    "id": "ac973b84-1ece-4b04-9807-5bd8dfe24f78",
+    "name": "Linhaça",
+    "unit": "g"
+  },
+  {
+    "id": "50a9f865-89b2-4505-871c-2a94182a9a4b",
+    "name": "Damasco seco",
+    "unit": "g"
+  },
+  {
+    "id": "767641e6-1ba1-446c-82e0-5ddbbcac3b1f",
+    "name": "Figo seco",
+    "unit": "g"
+  },
+  {
+    "id": "62426c96-1f7c-44fe-89a8-17ebfae7f1da",
+    "name": "Tâmara",
+    "unit": "g"
+  },
+  {
+    "id": "81a25ca1-99ae-4b88-a9a3-bcc577bb51c4",
+    "name": "Ameixa seca",
+    "unit": "g"
+  },
+  {
+    "id": "5f64f572-0902-43d7-8733-f41617d77c04",
+    "name": "Cranberry desidratado",
+    "unit": "g"
+  },
+  {
+    "id": "b004e4cb-2e17-40f0-8b0d-df8907c588a0",
+    "name": "Frutas cristalizadas",
+    "unit": "g"
+  },
+  {
+    "id": "3ef6dfc7-fc7a-4348-9ab7-0a3a463229e9",
+    "name": "Chocolate branco",
+    "unit": "g"
+  },
+  {
+    "id": "f15a8ba9-2b87-492e-8821-e3807ea95025",
+    "name": "Chocolate ao leite",
+    "unit": "g"
+  },
+  {
+    "id": "1ca0f87f-59f8-4e9c-9bb4-e80331aa6a02",
+    "name": "Gotas de chocolate",
+    "unit": "g"
+  },
+  {
+    "id": "97eec0e5-84e4-4c7c-a412-bc62b6b0cd78",
+    "name": "Açúcar demerara",
+    "unit": "g"
+  },
+  {
+    "id": "42a138c0-7bad-41d1-ba4e-93742bb0ecf9",
+    "name": "Glucose de milho",
+    "unit": "g"
+  },
+  {
+    "id": "ab2e35b7-ad4f-47af-a824-eb42d29af8fb",
+    "name": "Melado de cana",
+    "unit": "g"
+  },
+  {
+    "id": "4b8fb0c4-5ca8-40f5-bf5f-0afaedd7d0c8",
+    "name": "Rapadura",
+    "unit": "g"
+  },
+  {
+    "id": "651746c5-7af8-465e-98df-88ff2c08bd77",
+    "name": "Creme de avelã",
+    "unit": "g"
+  },
+  {
+    "id": "a5c3309b-817f-4ff3-aeca-08cd7fd4276e",
+    "name": "Pasta de amendoim",
+    "unit": "g"
+  },
+  {
+    "id": "4b5dd61b-0312-46be-b96d-d319e84d0cee",
+    "name": "Geleia",
+    "unit": "g"
+  },
+  {
+    "id": "2511bbc1-1c12-4e43-a542-8fe8f015aa39",
+    "name": "Cremor tártaro",
+    "unit": "g"
+  },
+  {
+    "id": "d9300e66-8608-4e29-be64-ab7200f1e334",
+    "name": "Ágar-ágar",
+    "unit": "g"
+  },
+  {
+    "id": "2cfbbd54-2e5e-4ec9-8837-24466dd1ddc6",
+    "name": "Corante alimentício",
+    "unit": "ml"
+  },
+  {
+    "id": "8e82d862-fa27-4d71-b648-2503e9a1274a",
+    "name": "Biscoito champanhe",
+    "unit": "g"
+  },
+  {
+    "id": "dab46eb8-352d-4621-ae77-c6c1270c6931",
+    "name": "Picles",
+    "unit": "g"
+  },
+  {
+    "id": "7d1871aa-be21-4afe-9466-c42807e7db22",
+    "name": "Tomate seco",
+    "unit": "g"
+  },
+  {
+    "id": "650c9cf6-d8ec-48ff-bde9-85501f4750a1",
+    "name": "Tofu",
+    "unit": "g"
+  },
+  {
+    "id": "5f929ccb-b3ce-4c7d-8646-c87e250ce6ed",
+    "name": "Proteína de soja texturizada",
+    "unit": "g"
   }
 ]
