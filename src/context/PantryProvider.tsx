@@ -14,6 +14,8 @@ type PantryState = {
   ingredients: ReadonlySet<string>;
   preps: ReadonlySet<string>;
   setIngredient: (id: string, has: boolean) => void;
+  /** Marca vários de uma vez (ex.: "Começar com o básico"), numa gravação só. */
+  addIngredients: (ids: readonly string[]) => void;
   setPrep: (id: string, has: boolean) => void;
 };
 
@@ -56,11 +58,12 @@ export function PantryProvider({ children }: { children: ReactNode }) {
   const data = pantry?.key === storageKey ? pantry.data : null;
 
   const update = useCallback(
-    (field: keyof Pantry, id: string, has: boolean) =>
+    (field: keyof Pantry, ids: readonly string[], has: boolean) =>
       setPantry((p) => {
         if (!p || p.key !== storageKey) return p;
-        const rest = p.data[field].filter((x) => x !== id);
-        const next = { ...p.data, [field]: has ? [...rest, id] : rest };
+        const changed = new Set(ids);
+        const rest = p.data[field].filter((x) => !changed.has(x));
+        const next = { ...p.data, [field]: has ? [...rest, ...changed] : rest };
         AsyncStorage.setItem(storageKey, JSON.stringify(next)).catch(() => undefined);
         return { key: storageKey, data: next };
       }),
@@ -75,8 +78,9 @@ export function PantryProvider({ children }: { children: ReactNode }) {
       loaded: !!data,
       ingredients,
       preps,
-      setIngredient: (id, has) => update('ingredients', id, has),
-      setPrep: (id, has) => update('preps', id, has),
+      setIngredient: (id, has) => update('ingredients', [id], has),
+      addIngredients: (ids) => update('ingredients', ids, true),
+      setPrep: (id, has) => update('preps', [id], has),
     }),
     [data, ingredients, preps, update],
   );

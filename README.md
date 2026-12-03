@@ -7,7 +7,8 @@ App Android (React Native + Expo + Supabase) para **escolher as receitas da sema
 | Aba | O que faz |
 | --- | --- |
 | **Receitas** | **Meu caderno** (criadas por você + cópias salvas de outras pessoas) e **Explorar** (biblioteca pública, só receitas aprovadas). |
-| **Semana** | Plano da semana (várias receitas por dia, qualquer semana) e, abaixo dos dias, a **Lista de compras** (ingredientes da semana sem quantidade, para riscar o que já tem, ver onde cada um é usado, adicionar itens avulsos e compartilhar) e a **Despensa** (checklist do que você tem em casa). |
+| **Despensa** | O que você tem em casa (ingredientes e preparos prontos), por categoria. |
+| **Semana** | Plano da semana (várias receitas por dia, qualquer semana) e, abaixo dos dias, o botão **Gerar lista de compras** (ingredientes da semana sem quantidade, para riscar o que já tem, ver onde cada um é usado, adicionar itens avulsos e compartilhar). |
 
 ## Como funciona
 
@@ -17,7 +18,9 @@ App Android (React Native + Expo + Supabase) para **escolher as receitas da sema
 - **Lista de compras só com ingredientes.** Cada ingrediente necessário na semana aparece uma vez, em ordem alfabética e **sem quantidade**: o preparo entra inteiro mesmo quando a receita usa só uma parte, então somar quantidades enganaria.
   - Toque num ingrediente para ver **onde ele é usado**: as receitas e os preparos da semana que o levam, e em que dias.
 - **Riscar é marcar na despensa.** Toque no quadrado ao lado do ingrediente para riscá-lo (já tenho / já peguei), ou use o botão no detalhe dele. O risco vale para todas as semanas: o ingrediente fica na **despensa**, e na lista da semana seguinte já aparece riscado. Os riscados vão para o fim da lista.
-- **Despensa.** Checklist dos ingredientes do catálogo e dos seus preparos, sem quantidade, com os marcados no topo (a ordem é a de quando a tela abriu). Nada sai dela sozinho: desmarque o que acabou.
+- **Despensa.** Mostra só o que você tem em casa (ingredientes e preparos prontos, sem quantidade), em chips agrupados pela categoria do catálogo, nesta ordem: Hortifruti, Carnes, peixes e ovos, Grãos e massas, Laticínios, Óleos, molhos e conservas, Doces e confeitaria, Castanhas, sementes e frutas secas, Temperos e especiarias, Bebidas, Outros e **Básico** (água, água quente, sal, açúcar e óleo). Nada sai dela sozinho: toque no chip do que acabou para tirá-lo (com **Desfazer**). Um ponto laranja marca o que entra nas receitas desta semana.
+  - **Adicionar à despensa:** o campo fica abaixo das abas. Tocar nele troca a estante pelo catálogo, logo abaixo do campo: as categorias fechadas, cada uma com "+" para abrir os itens; digitando, o que bate pelo nome, de qualquer categoria, numa lista só. Cada item tem "+" para adicionar e ✓ no que já tem. O "x" ao lado do campo, tocar fora dos itens ou o voltar do Android saem desse modo.
+  - Com a despensa vazia, **Começar com o básico** marca de uma vez uns 15 itens comuns (lista em `src/lib/pantry.ts`).
   - **Preparo pronto** (ex.: molho no congelador): se uma receita da semana usa o preparo, os ingredientes dele saem da lista e ele aparece riscado no lugar. Desmarcá-lo na lista tira ele da despensa e devolve os ingredientes (com **Desfazer**). Preparo planejado direto num dia continua trazendo os ingredientes, porque vai ser feito.
   - Despensa e itens avulsos ficam só no celular, separados por conta. Os itens avulsos são de cada semana; os de semanas passadas são apagados.
 - **Salvar receita de outra pessoa** cria uma **cópia** no seu caderno, com o crédito do autor. As subreceitas vêm junto. Cópias não podem ser enviadas para a biblioteca.
@@ -33,8 +36,8 @@ Status das receitas: `PRIVATE` → `PENDING` → `APPROVED` / `REJECTED`. Pelo a
   - Para recusar, mude para `REJECTED` e preencha `rejection_reason`. A pessoa vê o motivo no app.
   - `reviewed_at` é preenchido automaticamente.
 - **Ingredientes sugeridos:** em `ingredient_suggestions`, filtre `status = PENDING`.
-  1. Acrescente o ingrediente em [scripts/catalog-source.mjs](scripts/catalog-source.mjs) e rode `node scripts/build-catalog.mjs`. Isso gera o ID em `src/data/catalog.json` (o catálogo embutido, usado offline).
-  2. Insira o ingrediente em `ingredients` **com esse mesmo ID** (`id`, `name`, `default_unit` e, se quiser limitar as unidades no formulário, `allowed_units`).
+  1. Acrescente o ingrediente em [scripts/catalog-source.mjs](scripts/catalog-source.mjs), na lista da categoria dele, e rode `node scripts/build-catalog.mjs`. Isso gera o ID em `src/data/catalog.json` (o catálogo embutido, usado offline) e uma migration `<timestamp>_catalog_changes.sql`.
+  2. Insira o ingrediente em `ingredients` **com esse mesmo ID** (`id`, `name`, `default_unit`, `category` e, se quiser limitar as unidades no formulário, `allowed_units`), ou aplique a migration gerada (`npx supabase db push --remote`). Sem categoria, ele fica em `other` (Outros na despensa).
   3. Marque a sugestão como `APPROVED`.
   4. O app baixa o catálogo do servidor ao abrir, então o ingrediente aparece para todo mundo sem precisar de build nova.
 
@@ -128,10 +131,10 @@ APK instalável (EAS, plano gratuito): `npx eas-cli@latest build -p android --pr
 | `npm start` | Servidor de desenvolvimento |
 | `npm run db:start` / `db:stop` / `db:status` / `db:reset` | Supabase local no Docker |
 | `npm run test:db` | Testa banco, funções e RLS (só no local) |
-| `npm test` | Testes da lista de compras (ingredientes sem repetir, onde são usados, ciclos) e validações |
+| `npm test` | Testes da lista de compras (ingredientes sem repetir, onde são usados, ciclos), da despensa (categorias, kit inicial) e validações |
 | `npm run typecheck` | Checagem de tipos |
 | `npx expo lint` | Lint |
-| `node scripts/build-catalog.mjs` | Regenera o catálogo de ingredientes (app + seed SQL) a partir de [scripts/catalog-source.mjs](scripts/catalog-source.mjs) |
+| `node scripts/build-catalog.mjs` | Regenera o catálogo de ingredientes (app + seed SQL + migration de mudanças: novos, renomeados e categorias) a partir de [scripts/catalog-source.mjs](scripts/catalog-source.mjs) |
 
 ## Estrutura
 
@@ -139,6 +142,7 @@ APK instalável (EAS, plano gratuito): `npx eas-cli@latest build -p android --pr
 src/
   app/                        rotas (Expo Router)
     (tabs)/index.tsx          Receitas
+    (tabs)/despensa.tsx       Despensa (tela em components/PantryView.tsx)
     (tabs)/semana.tsx         Semana
     recipe/[id].tsx           detalhes (da coleção ou da biblioteca pública)
     recipe/form.tsx           cadastro/edição
@@ -149,6 +153,8 @@ src/
     PantryProvider.tsx        despensa (o que tem em casa), só no celular
   lib/
     shopping.ts               regras puras: lista de compras (ingredientes e onde são usados, preparos prontos), subreceitas, ciclos
+    pantry.ts                 regras puras da despensa: seções por categoria e kit inicial
+    categories.ts             categorias do catálogo (seções da despensa): ordem, nomes e emoji
     repo/localRepo.ts         dados no celular (AsyncStorage)
     repo/remoteRepo.ts        dados na conta (Supabase)
     repo/migrate.ts           celular → conta no primeiro login

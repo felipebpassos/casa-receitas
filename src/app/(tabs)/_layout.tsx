@@ -43,6 +43,13 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
+          name="despensa"
+          options={{
+            title: 'Despensa',
+            tabBarIcon: ({ color, size }) => <MaterialIcons name="checklist" size={size} color={color as string} />,
+          }}
+        />
+        <Tabs.Screen
           name="semana"
           options={{
             title: 'Semana',

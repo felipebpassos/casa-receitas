@@ -12,7 +12,13 @@ import {
 } from '../recipeImport.ts';
 import type { Ingredient } from '../types.ts';
 
-const ing = (id: string, name: string, unit: string | null = 'g', allowedUnits: string[] | null = null): Ingredient => ({ id, name, unit, allowedUnits });
+const ing = (id: string, name: string, unit: string | null = 'g', allowedUnits: string[] | null = null): Ingredient => ({
+  id,
+  name,
+  unit,
+  allowedUnits,
+  category: 'other',
+});
 
 const catalog: Ingredient[] = [
   ing('farinha', 'Farinha de trigo'),

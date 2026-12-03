@@ -251,8 +251,10 @@ export function SearchBar({
   onChangeText,
   placeholder,
   onSubmit,
+  onFocus,
   autoFocus,
   autoCapitalize,
+  icon = 'search',
   style,
 }: {
   value: string;
@@ -260,16 +262,20 @@ export function SearchBar({
   placeholder: string;
   /** Tecla "buscar" do teclado. */
   onSubmit?: () => void;
+  onFocus?: () => void;
   autoFocus?: boolean;
   autoCapitalize?: TextInputProps['autoCapitalize'];
+  /** Ícone à esquerda (padrão: lupa; ex.: "add" num campo de adicionar). */
+  icon?: IconName;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
     <View style={[styles.search, style]}>
-      <Ionicons name="search" size={18} color={colors.muted} />
+      <Ionicons name={icon} size={18} color={icon === 'search' ? colors.muted : colors.primary} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        onFocus={onFocus}
         placeholder={placeholder}
         placeholderTextColor={colors.muted}
         style={styles.searchInput}
@@ -295,7 +301,8 @@ export function Segmented<T extends string>({
   value,
   onChange,
 }: {
-  options: { value: T; label: string; icon?: IconName }[];
+  /** `count`: número pequeno ao lado do rótulo (some quando é 0 ou ausente). */
+  options: { value: T; label: string; icon?: IconName; count?: number }[];
   value: T;
   onChange: (v: T) => void;
 }) {
@@ -309,12 +316,18 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
+            accessibilityLabel={o.count ? `${o.label}, ${o.count}` : undefined}
             style={[styles.segment, active && styles.segmentActive]}
           >
             {o.icon && <Ionicons name={o.icon} size={16} color={active ? colors.primary : colors.muted} />}
             <Text style={[styles.segmentText, active && styles.segmentTextActive]} numberOfLines={1}>
               {o.label}
             </Text>
+            {!!o.count && (
+              <View style={[styles.segmentCount, active && styles.segmentCountActive]}>
+                <Text style={[styles.segmentCountText, active && styles.segmentCountTextActive]}>{o.count}</Text>
+              </View>
+            )}
           </Pressable>
         );
       })}
@@ -526,6 +539,10 @@ export const styles = StyleSheet.create({
   segmentActive: { backgroundColor: colors.card, elevation: 1 },
   segmentText: { fontSize: 14, color: colors.muted, fontWeight: '500' },
   segmentTextActive: { color: colors.text, fontWeight: '700' },
+  segmentCount: { minWidth: 22, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: colors.border, alignItems: 'center' },
+  segmentCountActive: { backgroundColor: colors.primaryLight },
+  segmentCountText: { fontSize: 12, fontWeight: '700', color: colors.muted },
+  segmentCountTextActive: { color: colors.primary },
   checkbox: {
     width: 24,
     height: 24,

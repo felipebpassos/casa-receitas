@@ -1,19 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useMemo, useState } from 'react';
-import { LayoutAnimation, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { usePantry } from '@/context/PantryProvider';
 import { useFormValidation } from '@/hooks/useFormValidation';
-import { prefersReducedMotion } from '@/hooks/useReducedMotion';
 import type { ShoppingList } from '@/hooks/useShoppingList';
+import { useUndo } from '@/hooks/useUndo';
 import { weekdayName, weekLabel } from '@/lib/dates';
 import { haptic } from '@/lib/haptics';
+import { animateNextLayout } from '@/lib/layoutAnimation';
 import { formatQuantity, shoppingListText, UNITS, type IngredientUse, type ListExtra, type ReadyPrep, type ShoppingItem } from '@/lib/shopping';
 import { extraSchema, parseQuantity } from '@/lib/validation';
 import { BottomSheetModal } from './BottomSheetModal';
 import { ModalScreen } from './ModalScreen';
 import { KindIcon } from './RecipeKind';
-import { colors, fonts, radius, spacing } from './theme';
+import { colors, fonts, spacing } from './theme';
 import { Button, Checkbox, ChipSelect, FieldError, IconButton, Input, styles } from './ui';
+import { UndoBar } from './UndoBar';
 
 type Props = {
   visible: boolean;
@@ -29,11 +31,6 @@ type Props = {
 
 /** Linha da lista: um ingrediente ou um preparo pronto. Riscado = tem em casa (está na despensa). */
 type Row = { kind: 'ingredient'; id: string; name: string; checked: boolean } | { kind: 'prep'; id: string; name: string; checked: true };
-
-/** Itens mudando de lugar (riscado vai para o fim) deslizam em vez de pular. */
-function animateNextLayout() {
-  if (Platform.OS !== 'web' && !prefersReducedMotion()) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-}
 
 /**
  * Lista de compras da semana em tela cheia: só os ingredientes (sem quantidade). Riscar é marcar
@@ -54,27 +51,20 @@ export function ShoppingListModal({ visible, onClose, weekStart, items, readyPre
   }, [items, readyPreps, pantry.ingredients]);
 
   // Desmarcar um preparo tira ele da lista (os ingredientes dele voltam): dá para desfazer.
-  const [undo, setUndo] = useState<{ id: string; name: string; seq: number } | null>(null);
-  useEffect(() => {
-    if (!undo) return;
-    const t = setTimeout(() => setUndo(null), 6000);
-    return () => clearTimeout(t);
-  }, [undo]);
-  if (!visible && undo) setUndo(null);
+  const undo = useUndo<{ id: string; name: string }>(visible);
 
   const toggle = (row: Row) => {
     haptic.tap();
     animateNextLayout();
     if (row.kind === 'ingredient') return pantry.setIngredient(row.id, !row.checked);
     pantry.setPrep(row.id, false);
-    // `seq` recria o aviso (e o prazo) a cada preparo desmarcado.
-    setUndo((u) => ({ id: row.id, name: row.name, seq: (u?.seq ?? 0) + 1 }));
+    undo.offer({ id: row.id, name: row.name });
   };
   const undoPrep = () => {
-    if (!undo) return;
+    if (!undo.pending) return;
     animateNextLayout();
-    pantry.setPrep(undo.id, true);
-    setUndo(null);
+    pantry.setPrep(undo.pending.value.id, true);
+    undo.dismiss();
   };
 
   // Detalhe "onde é usado". O item continua guardado ao fechar, para a animação de saída ter conteúdo.
@@ -138,7 +128,15 @@ export function ShoppingListModal({ visible, onClose, weekStart, items, readyPre
         <ExtraForm onAdd={addExtra} />
       </ScrollView>
 
-      {undo && <UndoBar key={undo.seq}name={undo.name} onUndo={undoPrep} onClose={() => setUndo(null)} />}
+      {undo.pending && (
+        <UndoBar
+          key={undo.pending.seq}
+          title={`${undo.pending.value.name} saiu da despensa`}
+          message="Os ingredientes dele voltaram para a lista."
+          onUndo={undoPrep}
+          onClose={undo.dismiss}
+        />
+      )}
 
       <DetailSheet
         row={detailRow}
@@ -272,26 +270,6 @@ function UseRow({ kind, name, caption }: { kind: 'RECIPE' | 'PREP'; name: string
   );
 }
 
-/**
- * Aviso com "Desfazer" no rodapé da lista. Os toasts do app ficam por baixo dos modais no celular,
- * então a lista mostra o seu próprio.
- */
-function UndoBar({ name, onUndo, onClose }: { name: string; onUndo: () => void; onClose: () => void }) {
-  return (
-    <View style={local.undoWrap} pointerEvents="box-none">
-      <View style={local.undo} accessibilityLiveRegion="polite">
-        <Pressable onPress={onClose} style={{ flex: 1, gap: 2 }} accessibilityHint="Toque para fechar">
-          <Text style={local.undoTitle} numberOfLines={2}>{`${name} saiu da despensa`}</Text>
-          <Text style={styles.muted}>Os ingredientes dele voltaram para a lista.</Text>
-        </Pressable>
-        <Pressable onPress={onUndo} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [local.undoAction, pressed && { opacity: 0.6 }]}>
-          <Text style={local.undoActionText}>Desfazer</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
 function ExtraRow({ extra, onToggle, onRemove }: { extra: ListExtra; onToggle: () => void; onRemove: () => void }) {
   const qty = formatQuantity(extra.quantity, extra.unit);
   return (
@@ -353,27 +331,4 @@ const local = StyleSheet.create({
   struck: { textDecorationLine: 'line-through', color: colors.muted },
   sheetHeader: { gap: 2, paddingBottom: spacing.lg },
   sheetTitle: { fontFamily: fonts.serifSemiBold, fontSize: 22, color: colors.text },
-  undoWrap: { position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.md, alignItems: 'center' },
-  undo: {
-    width: '100%',
-    maxWidth: 480,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.olive,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    shadowColor: '#3D342E',
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-  },
-  undoTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  undoAction: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
-  undoActionText: { fontSize: 14, fontWeight: '700', color: colors.primary },
 });

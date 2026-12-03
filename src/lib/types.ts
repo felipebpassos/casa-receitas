@@ -1,3 +1,5 @@
+import type { IngredientCategory } from './categories';
+
 /** Ingrediente do catálogo global (o mesmo para todos; ninguém cria ingrediente pelo app). */
 export type Ingredient = {
   id: string;
@@ -5,6 +7,8 @@ export type Ingredient = {
   unit: string | null;
   /** Unidades aceitas na receita; null = todas. */
   allowedUnits: string[] | null;
+  /** Seção da despensa (Hortifruti, Laticínios...). */
+  category: IngredientCategory;
 };
 
 /** Um item é um ingrediente OU uma subreceita. */
