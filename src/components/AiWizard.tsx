@@ -348,7 +348,7 @@ export function GoalStep({
       <ChoiceCard
         icon={KIND[kind].icon}
         title={
-          prep ? "Quero um preparo específico" : "Quero uma receita específica"
+          prep ? "Preparo específico" : "Receita específica"
         }
         text="Você diz qual, e a IA cria pra você."
         selected={goal === "dish"}
