@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthProvider';
 import { today, weekStartOf } from '@/lib/dates';
 import { newId } from '@/lib/ids';
@@ -7,15 +7,16 @@ import { emptyWeekList, pruneWeeks, type ListStore, type WeekList } from '@/lib/
 
 const keyFor = (userId: string | null) => `receitas-de-casa:shopping:v1:${userId ?? 'local'}`;
 
-/** Só os itens avulsos: os riscos dos ingredientes, guardados aqui antes, agora são a despensa. */
+/** Itens avulsos e tirados da lista: os riscos dos ingredientes, guardados aqui antes, agora são a despensa. */
 const readStore = (raw: string | null): ListStore => {
   const parsed = raw ? (JSON.parse(raw) as Record<string, Partial<WeekList>>) : {};
-  const store = Object.fromEntries(Object.entries(parsed).map(([week, list]) => [week, { extras: list?.extras ?? [] }]));
+  const store = Object.fromEntries(Object.entries(parsed).map(([week, list]) => [week, { extras: list?.extras ?? [], removed: list?.removed ?? [] }]));
   return pruneWeeks(store, weekStartOf(today()));
 };
 
 /**
- * Itens avulsos da lista de compras de uma semana (detergente etc.).
+ * Lista de compras de uma semana: itens avulsos (detergente etc.) e ingredientes tirados da lista
+ * pela lixeira (só nesta semana; a receita não muda).
  * Ficam só neste celular (AsyncStorage), nunca no banco. Semanas passadas são descartadas.
  */
 export function useShoppingList(weekStart: string) {
@@ -45,9 +46,15 @@ export function useShoppingList(weekStart: string) {
   );
 
   const list = store[weekStart] ?? emptyWeekList();
+  const removed = useMemo(() => new Set(list.removed), [list.removed]);
 
   return {
     extras: list.extras,
+    /** Ingredientes tirados da lista desta semana. */
+    removed,
+    removeItem: (ingredientId: string) => update((w) => ({ ...w, removed: [...w.removed.filter((id) => id !== ingredientId), ingredientId] })),
+    restoreItem: (ingredientId: string) => update((w) => ({ ...w, removed: w.removed.filter((id) => id !== ingredientId) })),
+    restoreAll: () => update((w) => ({ ...w, removed: [] })),
     addExtra: (name: string, quantity: number | null, unit: string | null) =>
       update((w) => ({ ...w, extras: [...w.extras, { id: newId(), name: name.trim(), quantity, unit, checked: false }] })),
     toggleExtra: (id: string) => update((w) => ({ ...w, extras: w.extras.map((e) => (e.id === id ? { ...e, checked: !e.checked } : e)) })),

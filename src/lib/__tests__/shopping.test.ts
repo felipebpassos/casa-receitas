@@ -226,7 +226,8 @@ test('formatQuantity flexiona a unidade no plural a partir de 2 e mostra kg e l'
 });
 
 test('listas de semanas passadas são descartadas', () => {
-  const store = { '2026-11-02': { extras: [] }, '2026-11-09': { extras: [] }, '2026-11-16': { extras: [] } };
+  const week = { extras: [], removed: [] };
+  const store = { '2026-11-02': week, '2026-11-09': week, '2026-11-16': week };
   assert.deepEqual(Object.keys(pruneWeeks(store, '2026-11-09')), ['2026-11-09', '2026-11-16']);
 });
 

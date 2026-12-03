@@ -217,13 +217,16 @@ export const emptyPantry = (): Pantry => ({ ingredients: [], preps: [] });
 /** Item avulso da lista (detergente etc.). */
 export type ListExtra = { id: string; name: string; quantity: number | null; unit: string | null; checked: boolean };
 
-/** Estado da lista de uma semana: os itens avulsos. Os riscos dos ingredientes são a despensa. */
-export type WeekList = { extras: ListExtra[] };
+/**
+ * Estado da lista de uma semana: os itens avulsos e os ingredientes tirados da lista (lixeira),
+ * só nesta semana. Os riscos dos ingredientes são a despensa.
+ */
+export type WeekList = { extras: ListExtra[]; removed: string[] };
 
 /** Listas salvas no celular, por início da semana. */
 export type ListStore = Record<string, WeekList>;
 
-export const emptyWeekList = (): WeekList => ({ extras: [] });
+export const emptyWeekList = (): WeekList => ({ extras: [], removed: [] });
 
 /** Descarta as listas de semanas que já passaram. */
 export function pruneWeeks(store: ListStore, currentWeekStart: string): ListStore {

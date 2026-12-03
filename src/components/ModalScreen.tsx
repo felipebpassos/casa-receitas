@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ComponentProps, ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing } from './theme';
@@ -11,11 +12,14 @@ export function ModalScreen({
   subtitle,
   actions,
   onClose,
+  icon,
   children,
 }: {
   visible: boolean;
   title: string;
   subtitle?: string;
+  /** Ícone antes do título (ex.: carrinho na lista de compras). */
+  icon?: ComponentProps<typeof Ionicons>['name'];
   /** Botões à direita do título. */
   actions?: ReactNode;
   onClose: () => void;
@@ -34,7 +38,10 @@ export function ModalScreen({
             >
               <IconButton name="close" label="Fechar" color={colors.text} onPress={onClose} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.subtitle}>{title}</Text>
+                <View style={[styles.row, { gap: spacing.xs }]}>
+                  {icon && <Ionicons name={icon} size={20} color={colors.primary} />}
+                  <Text style={styles.subtitle}>{title}</Text>
+                </View>
                 {subtitle ? <Text style={styles.muted}>{subtitle}</Text> : null}
               </View>
               {actions}
