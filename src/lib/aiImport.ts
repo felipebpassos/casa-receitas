@@ -10,11 +10,13 @@ export type AiQuota = { used: number; quota: number };
 
 /** Limite de tempo total: até 30 min ou até 1 h. "Sem pressa" (sem limite): null. */
 export type AiTime = 'quick' | 'hour';
-/** Dificuldade, independente do tempo (padrão: fácil). */
-export type AiDifficulty = 'easy' | 'medium' | 'hard';
+/** Dificuldade em 5 níveis, independente do tempo (padrão: média, o meio da escala). */
+export type AiDifficulty = 'beginner' | 'easy' | 'medium' | 'advanced' | 'chef';
+/** Orçamento dos ingredientes em 5 níveis (padrão: normal, o meio da escala). */
+export type AiBudget = 'very_low' | 'low' | 'normal' | 'high' | 'very_high';
 export type AiDiet = 'vegetarian' | 'vegan' | 'gluten_free' | 'lactose_free';
-/** Preferências práticas (não repetem tempo nem dificuldade). */
-export type AiExtra = 'no_oven' | 'air_fryer' | 'budget' | 'no_fry' | 'high_fiber' | 'high_protein' | 'low_carb';
+/** Preferências práticas (não repetem tempo, dificuldade nem orçamento). */
+export type AiExtra = 'no_oven' | 'air_fryer' | 'no_fry' | 'high_fiber' | 'high_protein' | 'low_carb';
 
 /** Respostas das perguntas guiadas do "Com IA". */
 export type IdeaOptions = {
@@ -32,6 +34,7 @@ export type IdeaOptions = {
   notes: string;
   time: AiTime | null;
   difficulty: AiDifficulty;
+  budget: AiBudget;
   diets: AiDiet[];
   extras: AiExtra[];
 };

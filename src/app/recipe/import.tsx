@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   DetailsStep,
@@ -26,6 +26,7 @@ import {
   NeedsTextError,
   quotaText,
   suggestRecipes,
+  type AiBudget,
   type AiDiet,
   type AiDifficulty,
   type AiExtra,
@@ -145,12 +146,11 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
 
   const [goal, setGoal] = useState<Goal | null>(null);
   const [dish, setDish] = useState("");
-  const [ingredients, setIngredients] = useState<string[]>([]);
-  const [prepIds, setPrepIds] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
-  // Tempo: null = "Sem pressa" (sem limite). Dificuldade: começa em Fácil.
+  // Tempo: null = "Sem pressa" (sem limite). Dificuldade e orçamento: começam no meio da escala.
   const [time, setTime] = useState<AiTime | null>(null);
-  const [difficulty, setDifficulty] = useState<AiDifficulty>("easy");
+  const [difficulty, setDifficulty] = useState<AiDifficulty>("medium");
+  const [budget, setBudget] = useState<AiBudget>("normal");
   const [diets, setDiets] = useState<AiDiet[]>([]);
   const [extras, setExtras] = useState<AiExtra[]>([]);
   const [ideas, setIdeas] = useState<RecipeIdea[]>([]);
@@ -161,20 +161,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   const [suggesting, setSuggesting] = useState(false);
   const [chosenIdea, setChosenIdea] = useState<RecipeIdea | null>(null);
 
-  // Receita pode usar os preparos da pessoa; preparo leva só ingredientes.
-  const allPreps = useMemo(
-    () =>
-      kind === "RECIPE"
-        ? data.recipes
-            .filter((r) => r.kind === "PREP")
-            .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-        : [],
-    [data.recipes, kind],
-  );
   const suggest = goal === "suggest";
-  const chosenPreps: DraftPrep[] = allPreps
-    .filter((p) => prepIds.includes(p.id))
-    .map((p) => ({ id: p.id, name: p.name }));
 
   const steps = stepsFor(goal);
   const step = steps[index] ?? "goal";
@@ -197,12 +184,14 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   const options = (dishName: string): IdeaOptions => ({
     goal: suggest ? "suggest" : "dish",
     dish: dishName,
-    pantry: ingredients,
-    preps: chosenPreps.map((p) => p.name),
+    // Ingredientes e preparos não são mais escolhidos no wizard (o texto diz o que a pessoa quer).
+    pantry: [],
+    preps: [],
     // No "Tenho em mente" os detalhes vão junto com o nome do prato.
     notes: suggest ? notes.trim() : "",
     time,
     difficulty,
+    budget,
     diets,
     extras,
   });
@@ -215,8 +204,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     try {
       const { recipe, usage } = await importRecipe({ kind, ...input });
       quota.setQuota(usage);
-      // Preparos só entram vinculados quando a IA soube deles (pedido guiado).
-      openDraft(sheet, recipe, kind, input.idea ? chosenPreps : []);
+      openDraft(sheet, recipe, kind);
     } catch (e) {
       haptic.warning();
       if (e instanceof NeedsTextError) {
@@ -259,13 +247,10 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     go(1);
   };
 
-  // Tempo, dificuldade e ideias: escolher só marca; quem avança é o botão do rodapé.
+  // Tempo, dificuldade, orçamento e ideias: escolher só marca; quem avança é o botão do rodapé.
+  // (As escalas de dificuldade e orçamento já vibram sozinhas.)
   const chooseTime = (t: AiTime | null) => {
     setTime(t);
-    haptic.tap();
-  };
-  const chooseDifficulty = (d: AiDifficulty) => {
-    setDifficulty(d);
     haptic.tap();
   };
 
@@ -277,10 +262,11 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   const finish = () => {
     if (goal === "dish") {
       const input = classifyDishInput(dish);
+      // Link e texto colado levam as opções junto; no servidor, o texto prevalece sobre elas.
       if (input.mode === "link")
-        return generate({ mode: "social", url: input.url, text: input.text });
+        return generate({ mode: "social", url: input.url, text: input.text, idea: options("") });
       if (input.mode === "paste")
-        return generate({ mode: "idea", text: input.text });
+        return generate({ mode: "idea", text: input.text, idea: options("") });
       return generate({ mode: "idea", idea: options(input.text) });
     }
     go(index + 1);
@@ -392,18 +378,14 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
               <DetailsStep
                 goal={suggest ? "suggest" : "dish"}
                 kind={kind}
-                catalog={data.catalog}
-                ingredients={ingredients}
-                onIngredients={setIngredients}
-                preps={allPreps}
-                selectedPreps={prepIds}
-                onPreps={setPrepIds}
                 text={suggest ? notes : dish}
                 onText={suggest ? setNotes : setDish}
                 time={time}
                 onTime={chooseTime}
                 difficulty={difficulty}
-                onDifficulty={chooseDifficulty}
+                onDifficulty={setDifficulty}
+                budget={budget}
+                onBudget={setBudget}
                 diets={diets}
                 onDiets={setDiets}
                 extras={extras}

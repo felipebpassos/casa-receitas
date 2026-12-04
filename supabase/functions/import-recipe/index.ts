@@ -1,12 +1,14 @@
 // Edge Function: gera uma receita estruturada com IA.
 //   mode "social": a partir de um post (YouTube/TikTok buscam o texto sozinhos; Instagram usa o texto enviado).
-//   mode "idea":   a partir de um texto livre ou das respostas guiadas (prato, tempo, dificuldade, restrições, preferências, ingredientes, preparos).
+//   mode "idea":   a partir de um texto livre ou das respostas guiadas (prato, tempo, dificuldade, orçamento, restrições, preferências).
+//   Com texto colado ou link, as respostas guiadas vêm junto, mas o texto prevalece (fiel ao original, corrigindo só o necessário).
 //   mode "suggest": 3 ideias de pratos ou preparos ("Quero ideias": ingredientes, preparos e texto, tudo opcional; limite diário próprio, não gasta a cota do mês).
 // Exige login e respeita a cota mensal (public.ai_quota_status / ai_quota_consume).
 // Secrets: GEMINI_API_KEY, GROQ_API_KEY, YOUTUBE_API_KEY (opcional), AI_PROVIDERS (opcional).
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
+  foldEggParts,
   htmlToSteps,
   parseIdea,
   RECIPE_SCHEMA,
@@ -161,12 +163,14 @@ Deno.serve(async (req) => {
       return fail(400, 'bad_request');
     }
 
-    const guided = mode === 'idea' && idea?.dish ? idea : null;
+    // Com o prato (pedido curto), as opções guiam a receita; com texto colado ou link, só ajustam (o texto prevalece).
     const [names, examples] = await Promise.all([catalogNames(db), styleExamples(db)]);
-    const { value: recipe, provider } = await generate(
-      { system: systemPrompt(names, kind, examples), user: userPrompt({ mode, kind, title, text, url: sourceUrl, idea: guided }), schema: RECIPE_SCHEMA },
+    const { value: generated, provider } = await generate(
+      { system: systemPrompt(names, kind, examples), user: userPrompt({ mode, kind, title, text, url: sourceUrl, idea }), schema: RECIPE_SCHEMA },
       sanitizeRecipe,
     );
+    // Gema e clara viram "Ovos" na lista (o modo de preparo continua dizendo qual parte usar).
+    const recipe = foldEggParts(generated, names);
 
     if (!recipe.isRecipe || !recipe.name || recipe.ingredients.length === 0) return fail(422, 'not_recipe');
 

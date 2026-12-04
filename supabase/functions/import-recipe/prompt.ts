@@ -25,14 +25,17 @@ export type Mode = 'social' | 'idea' | 'suggest';
 /** Limite de tempo total: até 30 min ou até 1 h. "Sem pressa" (sem limite): null. */
 export type Time = 'quick' | 'hour';
 /** Dificuldade, independente do tempo. O app manda sempre; null só vem de apps antigos ("Padrão"). */
-export type Difficulty = 'easy' | 'medium' | 'hard';
+export type Difficulty = 'beginner' | 'easy' | 'medium' | 'advanced' | 'chef';
+/** Orçamento dos ingredientes em 5 níveis. O app manda sempre; null só vem de apps antigos (sem a escala). */
+export type Budget = 'very_low' | 'low' | 'normal' | 'high' | 'very_high';
 export type Diet = 'vegetarian' | 'vegan' | 'gluten_free' | 'lactose_free';
-/** Preferências práticas (não repetem tempo nem dificuldade). */
-export type Extra = 'no_oven' | 'air_fryer' | 'budget' | 'no_fry' | 'high_fiber' | 'high_protein' | 'low_carb';
+/** Preferências práticas (não repetem tempo, dificuldade nem orçamento). */
+export type Extra = 'no_oven' | 'air_fryer' | 'no_fry' | 'high_fiber' | 'high_protein' | 'low_carb';
 export const TIMES: Time[] = ['quick', 'hour'];
-export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
+export const DIFFICULTIES: Difficulty[] = ['beginner', 'easy', 'medium', 'advanced', 'chef'];
+export const BUDGETS: Budget[] = ['very_low', 'low', 'normal', 'high', 'very_high'];
 export const DIETS: Diet[] = ['vegetarian', 'vegan', 'gluten_free', 'lactose_free'];
-export const EXTRAS: Extra[] = ['no_oven', 'air_fryer', 'budget', 'no_fry', 'high_fiber', 'high_protein', 'low_carb'];
+export const EXTRAS: Extra[] = ['no_oven', 'air_fryer', 'no_fry', 'high_fiber', 'high_protein', 'low_carb'];
 
 /** Respostas das perguntas guiadas do "Com IA". */
 export type IdeaOptions = {
@@ -50,6 +53,7 @@ export type IdeaOptions = {
   notes: string;
   time: Time | null;
   difficulty: Difficulty | null;
+  budget: Budget | null;
   diets: Diet[];
   extras: Extra[];
 };
@@ -64,7 +68,6 @@ const DIET_LABEL: Record<Diet, string> = {
 const EXTRA_LABEL: Record<Extra, string> = {
   no_oven: 'sem forno (nada assado no forno)',
   air_fryer: 'na airfryer (use a airfryer como forma principal de cozimento, com tempo e temperatura)',
-  budget: 'econômico (ingredientes baratos e fáceis de achar, sem itens caros)',
   no_fry: 'sem fritura (nada frito por imersão nem empanado frito; prefira assar, grelhar, refogar ou cozinhar)',
   high_fiber: 'rico em fibras (inclua bem verduras, legumes, leguminosas, grãos integrais ou sementes)',
   high_protein: 'rico em proteínas (uma boa porção de proteína por refeição: carnes, ovos, laticínios, leguminosas ou tofu, conforme as restrições)',
@@ -77,14 +80,32 @@ const TIME_RULE: Record<Time, string> = {
 };
 
 const DIFFICULTY_RULE: Record<Difficulty, string> = {
+  beginner: [
+    'DIFICULDADE: iniciante, para quem nunca cozinhou: poucos ingredientes, só técnicas básicas (picar, misturar, cozinhar em água, refogar, assar) e no máximo 4 passos curtos.',
+    'Diga como reconhecer o ponto de cada coisa (ex.: "até a cebola ficar transparente").',
+  ].join(' '),
   easy: 'DIFICULDADE: fácil, para quem cozinha pouco: técnicas simples, passos curtos e no máximo 6 passos.',
   medium: 'DIFICULDADE: média, com técnicas do dia a dia de quem já cozinha.',
-  hard: [
-    'DIFICULDADE: difícil, versão caprichada, com técnicas de cozinha profissional quando fizerem sentido para o prato,',
+  advanced: [
+    'DIFICULDADE: difícil, para quem já cozinha bem: técnicas mais elaboradas quando fizerem sentido para o prato, sem acrescentar etapas só para complicar',
+    '(selar, deglaçar, reduzir, emulsionar, massas e molhos caseiros). Inclua ponto, tempo e temperatura sempre que importarem.',
+  ].join(' '),
+  chef: [
+    'DIFICULDADE: chef, versão caprichada, com técnicas de cozinha profissional quando fizerem sentido para o prato,',
     'como mirepoix, selar, deglaçar, reduzir, fundo ou caldo caseiro, emulsionar, montar na manteiga e finalização.',
     'Em cada passo que usar uma técnica, diga o nome dela e explique em poucas palavras como fazer (ex.: "Deglaceie: jogue o vinho na panela quente e raspe o fundo para soltar o sabor.").',
     'Inclua ponto, tempo e temperatura sempre que importarem.',
   ].join(' '),
+};
+
+const BUDGET_RULE: Record<Budget, string> = {
+  very_low:
+    'ORÇAMENTO: bem econômico: o mais barato possível, com ingredientes básicos de despensa (arroz, feijão, ovos, batata, legumes da estação, frango ou carne moída), que rendam bem; nada de itens caros.',
+  low: 'ORÇAMENTO: econômico: ingredientes baratos e fáceis de achar em qualquer mercado, sem itens caros; aproveite cortes e proteínas mais em conta.',
+  normal: 'ORÇAMENTO: normal: ingredientes comuns de supermercado; um item mais caro só se o prato pedir.',
+  high: 'ORÇAMENTO: especial: base de ingredientes comuns, com um ou dois ingredientes especiais que façam diferença no prato (um corte melhor, um queijo ou azeite bom, ervas frescas).',
+  very_high:
+    'ORÇAMENTO: sem limite: pode usar ingredientes nobres quando valorizarem o prato (cortes especiais, frutos do mar, queijos e azeites finos, cogumelos e ervas frescas).',
 };
 
 /** Sem dificuldade (só apps antigos, no "Padrão"): o equilíbrio do dia a dia. */
@@ -182,8 +203,11 @@ export function systemPrompt(catalogNames: string[], kind: Kind, examples: Style
     '',
     'Regras para os ingredientes:',
     '- Use EXATAMENTE um nome do CATÁLOGO abaixo sempre que o ingrediente existir nele (mesma grafia), com inCatalog=true.',
-    '- Escolha o item mais genérico do catálogo que corresponda (ex.: "ovos caipiras" → "Ovo"; "farinha" → "Farinha de trigo").',
+    '- Escolha o item mais genérico do catálogo que corresponda (ex.: "ovos caipiras" → "Ovos"; "farinha" → "Farinha de trigo").',
     '- Se não houver nada equivalente no catálogo, use o nome original e inCatalog=false.',
+    '- Gema e clara NÃO são ingredientes separados: liste como "Ovos" (unit "unidade"), com o total de ovos a comprar.',
+    '  Ovos inteiros e gemas (ou claras) somam: 2 ovos inteiros + 2 gemas = 4 ovos. Gema e clara do mesmo ovo contam uma vez: 3 gemas + 3 claras = 3 ovos.',
+    '  No modo de preparo, deixe claro quando é só a gema ou só a clara (ex.: "Em uma tigela, misture 2 ovos e 2 gemas."; "Separe as gemas das claras de 3 ovos.").',
     `- Use só estas unidades: ${UNITS.join(', ')}.`,
     '- Converta frações para decimal com vírgula ("1/2" → "0,5"). "A gosto": quantity vazio e unit "a gosto".',
     '- Não repita o mesmo ingrediente; some as quantidades quando fizer sentido.',
@@ -223,49 +247,89 @@ function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
       `- ${dish ? 'Use estes preparos já prontos' : 'Dê preferência a usar estes preparos já prontos'}. Ao usar um, liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto.`,
     );
   }
+  lines.push(...optionLines(idea, false));
+  return lines;
+}
+
+/**
+ * Tempo, dificuldade, orçamento, restrições e preferências.
+ * `secondary`: com receita colada ou link, as opções só ajustam o que o texto deixa em aberto.
+ */
+function optionLines(idea: IdeaOptions, secondary: boolean): string[] {
+  const lines: string[] = [];
   if (idea.time) lines.push(TIME_RULE[idea.time]);
-  lines.push(idea.difficulty ? DIFFICULTY_RULE[idea.difficulty] : DEFAULT_STYLE_RULE);
-  if (idea.time || idea.difficulty) {
+  if (idea.difficulty) lines.push(DIFFICULTY_RULE[idea.difficulty]);
+  else if (!secondary) lines.push(DEFAULT_STYLE_RULE);
+  if (idea.budget) lines.push(BUDGET_RULE[idea.budget]);
+  if (!secondary && (idea.time || idea.difficulty)) {
     lines.push(
       '- Se o prato pedido não couber nesse tempo ou nessa dificuldade, faça a versão mais próxima possível (atalhos, versão simplificada ou mais caprichada) e diga isso na descrição.',
     );
   }
   if (idea.diets.length) {
-    lines.push(`RESTRIÇÕES (obrigatórias, nunca viole): ${idea.diets.map((d) => DIET_LABEL[d]).join('; ')}.`);
+    lines.push(
+      secondary
+        ? `RESTRIÇÕES: ${idea.diets.map((d) => DIET_LABEL[d]).join('; ')}.`
+        : `RESTRIÇÕES (obrigatórias, nunca viole): ${idea.diets.map((d) => DIET_LABEL[d]).join('; ')}.`,
+    );
   }
   if (idea.extras.length) {
-    lines.push(`PREFERÊNCIAS (siga todas): ${idea.extras.map((e) => EXTRA_LABEL[e]).join('; ')}.`);
+    lines.push(`PREFERÊNCIAS${secondary ? '' : ' (siga todas)'}: ${idea.extras.map((e) => EXTRA_LABEL[e]).join('; ')}.`);
   }
   return lines;
 }
 
+/** Opções do app junto de uma receita colada ou de um link: valem menos que o texto. */
+function secondaryOptions(idea: IdeaOptions | null | undefined): string[] {
+  const lines = idea ? optionLines(idea, true) : [];
+  if (!lines.length) return [];
+  return [
+    '',
+    'OPÇÕES ESCOLHIDAS NO APP (secundárias): aplique só onde o texto não disser o contrário e sem descaracterizar uma receita que já está correta. Se houver conflito, o texto prevalece.',
+    ...lines,
+  ];
+}
+
+/** Texto colado ou de um post: fiel ao original, corrigindo só o necessário. */
+const FAITHFUL_RULES = [
+  'O TEXTO É A BASE E PREVALECE sobre as opções escolhidas no app.',
+  '- Se a receita estiver correta, mantenha-a o mais parecida possível com o original: mesmos ingredientes, quantidades e sequência, só reescrita no formato do app.',
+  '- Corrija ou melhore só o que for necessário: quantidade claramente errada, ingrediente usado nos passos mas fora da lista (ou o contrário), passo confuso ou incompleto, erro de digitação.',
+];
+
 export function userPrompt(input: { mode: Mode; kind: Kind; title: string | null; text: string; url: string | null; idea?: IdeaOptions | null }): string {
   const what = whatOf(input.kind);
-  if (input.mode === 'idea' && input.idea) {
-    return [`Crie ${what} realista e bem testada, seguindo as respostas abaixo.`, '', `${input.kind === 'PREP' ? 'PREPARO' : 'PRATO'}: ${input.idea.dish}`, ...contextBlocks(input.idea, input.kind)].join('\n');
+  if (input.mode === 'idea' && input.idea?.dish) {
+    return [
+      `Crie ${what} realista e bem testada, seguindo as respostas abaixo.`,
+      '',
+      `${input.kind === 'PREP' ? 'PREPARO' : 'PRATO'}: ${input.idea.dish}`,
+      '- O que a pessoa escreveu acima vale mais que as opções abaixo: se houver conflito (ex.: pediu algo bem elaborado e marcou uma dificuldade baixa), siga o que ela escreveu.',
+      ...contextBlocks(input.idea, input.kind),
+    ].join('\n');
   }
   if (input.mode === 'idea') {
     return [
-      `Crie ${what} a partir do pedido ou texto abaixo.`,
-      'Se for um texto de receita, siga fielmente o que estiver escrito. Se for um pedido, atenda a tudo o que foi pedido (ingredientes, tempo, dificuldade, restrições) e monte uma receita realista.',
+      `Crie ${what} a partir do texto abaixo.`,
+      ...FAITHFUL_RULES,
+      '- Se for um pedido em vez de uma receita, atenda a tudo o que foi pedido e monte uma receita realista.',
+      ...secondaryOptions(input.idea),
       '',
-      'PEDIDO:',
+      'TEXTO:',
       input.text,
     ].join('\n');
   }
   return [
     `Extraia ${what} do conteúdo de um post de rede social abaixo.`,
-    'Use somente o que estiver no conteúdo: não invente ingredientes, quantidades nem passos.',
-    'Reescreva os passos no formato do app (etapa + dois-pontos), sem acrescentar ações que não estejam no conteúdo.',
-    'Se o conteúdo tiver ingredientes mas não tiver passos, devolva steps vazio.',
+    ...FAITHFUL_RULES,
+    '- Não invente passos que não estejam no conteúdo: se ele tiver ingredientes mas não tiver passos, devolva steps vazio.',
+    ...secondaryOptions(input.idea),
     '',
-    input.url ? `LINK: ${input.url}` : '',
-    input.title ? `TÍTULO: ${input.title}` : '',
+    ...(input.url ? [`LINK: ${input.url}`] : []),
+    ...(input.title ? [`TÍTULO: ${input.title}`] : []),
     'CONTEÚDO:',
     input.text,
-  ]
-    .filter((l) => l !== '')
-    .join('\n');
+  ].join('\n');
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -283,6 +347,50 @@ export function sanitizeRecipe(raw: unknown): AiRecipe | null {
   // A versão "Elaborado" explica as técnicas nos passos: passos mais longos e em maior número.
   const steps = r.steps.map((s) => str(s, 900)).filter(Boolean).slice(0, 60);
   return { isRecipe: r.isRecipe, name: str(r.name, 120), description: str(r.description, 500), ingredients, steps };
+}
+
+const plain = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+const YOLK_RE = /^gemas?( de ovos?)?( caipiras?)?$/;
+const WHITE_RE = /^claras?( de ovos?)?( caipiras?)?$/;
+const WHOLE_RE = /^ovos?( inteiros?)?( caipiras?)?$/;
+
+/**
+ * Rede de segurança da regra dos ovos: se a IA listar "Gema" ou "Clara" como ingrediente,
+ * junta tudo num só "Ovos" do catálogo (os passos continuam dizendo gema ou clara).
+ * Total = ovos inteiros + o maior entre gemas e claras (gema e clara podem vir do mesmo ovo).
+ * Só mexe quando todas as partes estão em unidades (ou sem quantidade).
+ */
+export function foldEggParts(recipe: AiRecipe, catalogNames: string[]): AiRecipe {
+  const egg = catalogNames.find((n) => plain(n) === 'ovos') ?? catalogNames.find((n) => plain(n) === 'ovo');
+  if (!egg) return recipe;
+  const part = (name: string) => {
+    const p = plain(name);
+    return YOLK_RE.test(p) ? 'yolk' : WHITE_RE.test(p) ? 'white' : WHOLE_RE.test(p) ? 'whole' : null;
+  };
+  const eggs = recipe.ingredients.map((i) => part(i.name));
+  if (!eggs.some((p) => p === 'yolk' || p === 'white')) return recipe;
+  const counts = { whole: 0, yolk: 0, white: 0 };
+  for (const [k, i] of recipe.ingredients.entries()) {
+    const p = eggs[k];
+    if (!p) continue;
+    if (i.unit && plain(i.unit) !== 'unidade') return recipe;
+    const n = i.quantity ? Number(i.quantity.replace(',', '.')) : 0;
+    if (!Number.isFinite(n)) return recipe;
+    counts[p] += n;
+  }
+  const total = Math.ceil(counts.whole + Math.max(counts.yolk, counts.white));
+  const first = eggs.findIndex(Boolean);
+  const ingredients = recipe.ingredients.flatMap((i, k) => {
+    if (!eggs[k]) return [i];
+    if (k !== first) return [];
+    return [{ name: egg, inCatalog: true, quantity: total ? String(total) : '', unit: 'unidade' }];
+  });
+  return { ...recipe, ingredients };
 }
 
 // --- Ideias de pratos (caminho "Quero ideias") ---
@@ -359,14 +467,15 @@ export function parseIdea(raw: unknown): IdeaOptions | null {
   const pick = <T extends string>(list: T[], v: unknown): T | null => (list.includes(v as T) ? (v as T) : null);
   const pickAll = <T extends string>(list: T[], v: unknown): T[] => (Array.isArray(v) ? list.filter((x) => v.includes(x)) : []);
   let time = pick(TIMES, r.time);
-  let difficulty = pick(DIFFICULTIES, r.difficulty);
-  // Apps antigos mandam só o "nível": Rápido = até 30 min e fácil; Elaborado = difícil; Padrão = sem limite e estilo do dia a dia.
+  // Apps com a escala de 3 níveis mandam "hard", que era o nível de chef.
+  let difficulty = r.difficulty === 'hard' ? 'chef' : pick(DIFFICULTIES, r.difficulty);
+  // Apps antigos mandam só o "nível": Rápido = até 30 min e fácil; Elaborado = chef; Padrão = sem limite e estilo do dia a dia.
   if (!time && !difficulty) {
     if (r.level === 'quick') {
       time = 'quick';
       difficulty = 'easy';
     } else if (r.level === 'chef') {
-      difficulty = 'hard';
+      difficulty = 'chef';
     }
   }
   return {
@@ -379,6 +488,8 @@ export function parseIdea(raw: unknown): IdeaOptions | null {
     notes: str(r.notes, 300),
     time,
     difficulty,
+    // Apps antigos marcam "Econômico" nas preferências (extras: "budget") em vez de mandar a escala.
+    budget: pick(BUDGETS, r.budget) ?? (Array.isArray(r.extras) && r.extras.includes('budget') ? 'low' : null),
     diets: pickAll(DIETS, r.diets),
     extras: pickAll(EXTRAS, r.extras),
   };

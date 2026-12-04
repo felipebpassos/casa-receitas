@@ -87,7 +87,7 @@ const MESSAGES: Record<AiLoadingVariant, Record<RecipeKind, string[]>> = {
 
 /** Linha fixa embaixo da frase: o que está acontecendo, em poucas palavras. */
 const HINT: Record<AiLoadingVariant, (kind: RecipeKind) => string> = {
-  create: (kind) => `A IA está montando ${KIND[kind].the}. Leva alguns segundos.`,
+  create: (kind) => `Estamos montando ${KIND[kind].the}. Leva alguns segundos.`,
   ideas: () => 'A IA está pensando em ideias. Leva alguns segundos.',
   import: (kind) => `A IA está lendo ${KIND[kind].the} do post. Leva alguns segundos.`,
 };

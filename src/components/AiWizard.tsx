@@ -5,7 +5,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -14,27 +13,25 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  PanResponder,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
-  type TextInputInstance,
 } from "react-native";
 import {
   prefersReducedMotion,
   useReducedMotion,
 } from "@/hooks/useReducedMotion";
-import type { AiDiet, AiDifficulty, AiExtra, AiTime, RecipeIdea } from "@/lib/aiImport";
+import type { AiBudget, AiDiet, AiDifficulty, AiExtra, AiTime, RecipeIdea } from "@/lib/aiImport";
+import { haptic } from "@/lib/haptics";
 import { classifyDishInput, type DishInput } from "@/lib/aiInput";
 import { PLATFORM_LABEL, parseSource } from "@/lib/source";
-import { normalizeSearch } from "@/lib/shopping";
-import type { Ingredient, Recipe, RecipeKind } from "@/lib/types";
+import type { RecipeKind } from "@/lib/types";
 import { KIND } from "./RecipeKind";
 import { colors, fonts, radius, spacing } from "./theme";
-import { Chip, Field, Input, NO_AUTOFILL, styles } from "./ui";
+import { Chip, Field, Input, styles } from "./ui";
 
 // Perguntas guiadas do "Com IA", dentro da folha de /recipe/import.
 
@@ -48,15 +45,13 @@ type CardIcon =
 export type Goal = "dish" | "suggest";
 export type WizardStep = "goal" | "details" | "ideas";
 
-/** Sequência de telas de cada caminho: ingredientes, texto, tempo, dificuldade e preferências ficam numa tela só. */
+/** Sequência de telas de cada caminho: texto, tempo, dificuldade, orçamento e preferências ficam numa tela só. */
 export function stepsFor(goal: Goal | null): WizardStep[] {
   if (goal === "dish") return ["goal", "details"];
   if (goal === "suggest") return ["goal", "details", "ideas"];
   return ["goal"];
 }
 
-const MAX_PANTRY = 30;
-export const MAX_PREPS = 10;
 export const MAX_NOTES = 300;
 /** "O que deseja preparar?": pedido, receita colada ou link (o mesmo limite do servidor). */
 const MAX_DISH_TEXT = 8000;
@@ -71,11 +66,22 @@ export const TIMES: Choice<AiTime | null>[] = [
   { value: "hour", label: "Até 1 h" },
 ];
 
-/** Padrão: Fácil. */
+/** Escala de 5 níveis, do mínimo ao máximo; o padrão é o meio (Média). */
 export const DIFFICULTIES: Choice<AiDifficulty>[] = [
+  { value: "beginner", label: "Iniciante", hint: "Poucos ingredientes e passos bem simples, para quem está começando." },
   { value: "easy", label: "Fácil", hint: "Técnicas simples e poucos passos, para quem cozinha pouco." },
   { value: "medium", label: "Média", hint: "Técnicas do dia a dia de quem já cozinha." },
-  { value: "hard", label: "Difícil", hint: "Técnicas de chef, explicadas em cada passo." },
+  { value: "advanced", label: "Difícil", hint: "Técnicas mais elaboradas, para quem já cozinha bem." },
+  { value: "chef", label: "Chef", hint: "Técnicas de chef, explicadas em cada passo." },
+];
+
+/** Escala de 5 níveis, do mínimo ao máximo; o padrão é o meio (Normal). */
+export const BUDGETS: Choice<AiBudget>[] = [
+  { value: "very_low", label: "Bem econômico", hint: "O mais barato possível: ingredientes básicos, de despensa, que rendem bem." },
+  { value: "low", label: "Econômico", hint: "Ingredientes baratos e fáceis de achar." },
+  { value: "normal", label: "Normal", hint: "Ingredientes comuns de supermercado." },
+  { value: "high", label: "Especial", hint: "Pode ter um ou dois ingredientes especiais para caprichar." },
+  { value: "very_high", label: "Sem limite", hint: "Vale usar ingredientes nobres, como cortes especiais, frutos do mar e queijos finos." },
 ];
 
 export const DIETS: { value: AiDiet; label: string }[] = [
@@ -85,11 +91,10 @@ export const DIETS: { value: AiDiet; label: string }[] = [
   { value: "lactose_free", label: "Sem lactose" },
 ];
 
-/** Preferências práticas: não repetem tempo nem dificuldade. */
+/** Preferências práticas: não repetem tempo, dificuldade nem orçamento. */
 export const EXTRAS: { value: AiExtra; label: string }[] = [
   { value: "no_oven", label: "Sem forno" },
   { value: "air_fryer", label: "Airfryer" },
-  { value: "budget", label: "Econômico" },
   { value: "no_fry", label: "Sem fritura" },
   { value: "high_fiber", label: "Rico em fibras" },
   { value: "high_protein", label: "Rico em proteínas" },
@@ -367,17 +372,6 @@ export function GoalStep({
   );
 }
 
-/** Ingredientes do catálogo e preparos da pessoa, escolhidos na mesma busca. */
-type IngredientProps = {
-  catalog: Ingredient[];
-  ingredients: string[];
-  onIngredients: (names: string[]) => void;
-  /** Preparos da pessoa (vazio quando o que está sendo criado é um preparo). */
-  preps: Recipe[];
-  selectedPreps: string[];
-  onPreps: (ids: string[]) => void;
-};
-
 /** Exemplos do campo de texto de cada caminho guiado. */
 const TEXT_EXAMPLE: Record<"dish" | "suggest", Record<RecipeKind, string>> = {
   dish: {
@@ -401,11 +395,12 @@ export function detailsQuestion(goal: "dish" | "suggest"): { title: string } {
 
 /**
  * Tela única dos caminhos guiados, em blocos separados por divisórias:
- * texto e ingredientes (com os preparos na mesma busca), tempo, dificuldade e preferências.
+ * texto, tempo, dificuldade, orçamento e preferências.
  * A pergunta do texto fica no topo da folha (veja detailsQuestion).
  * - "Tenho em mente": o texto é o prato (nome e, se quiser, detalhes) e é obrigatório.
  * - "Quero ideias": o texto é o que a pessoa procura; tudo é opcional.
- * Tempo e dificuldade são independentes e já vêm em "Sem pressa" (sem limite de tempo) e "Fácil".
+ * Tempo, dificuldade e orçamento são independentes e já vêm em "Sem pressa" (sem limite de tempo),
+ * "Média" e "Normal" (o meio das escalas).
  */
 export function DetailsStep({
   goal,
@@ -416,12 +411,13 @@ export function DetailsStep({
   onTime,
   difficulty,
   onDifficulty,
+  budget,
+  onBudget,
   diets,
   onDiets,
   extras,
   onExtras,
-  ...ingredientProps
-}: IngredientProps & {
+}: {
   goal: "dish" | "suggest";
   kind: RecipeKind;
   text: string;
@@ -430,14 +426,15 @@ export function DetailsStep({
   onTime: (v: AiTime | null) => void;
   difficulty: AiDifficulty;
   onDifficulty: (v: AiDifficulty) => void;
+  budget: AiBudget;
+  onBudget: (v: AiBudget) => void;
   diets: AiDiet[];
   onDiets: (v: AiDiet[]) => void;
   extras: AiExtra[];
   onExtras: (v: AiExtra[]) => void;
 }) {
   const dish = goal === "dish";
-  const difficultyHint = DIFFICULTIES.find((d) => d.value === difficulty)?.hint;
-  // Receita colada ou link: a IA usa o que veio; tempo, dificuldade, preferências e ingredientes não se aplicam.
+  // Receita colada ou link: as opções continuam valendo, mas o texto prevalece (a IA fica fiel a ele).
   const dishInput = dish ? classifyDishInput(text) : null;
   return (
     <>
@@ -453,31 +450,27 @@ export function DetailsStep({
         style={{ minHeight: dish ? 96 : 80, marginTop: -spacing.lg }}
         textAlignVertical="top"
       />
-      {dishInput && dishInput.mode !== "request" ? (
+      {dishInput && dishInput.mode !== "request" && (
         <DishInputHint input={dishInput} kind={kind} />
-      ) : (
-        <>
-          <IngredientField {...ingredientProps} />
-
-          <View style={styles.separator} />
-          <Field label="Tempo">
-            <ChoiceChips options={TIMES} value={time} onChange={onTime} label="Tempo" />
-          </Field>
-
-          <View style={styles.separator} />
-          <Field label="Dificuldade">
-            <View style={{ gap: spacing.sm }}>
-              <ChoiceChips options={DIFFICULTIES} value={difficulty} onChange={onDifficulty} label="Dificuldade" />
-              {!!difficultyHint && <Text style={styles.muted}>{difficultyHint}</Text>}
-            </View>
-          </Field>
-
-          <View style={styles.separator} />
-          <Field label="Preferências" optional>
-            <PreferenceChips diets={diets} onDiets={onDiets} extras={extras} onExtras={onExtras} />
-          </Field>
-        </>
       )}
+      <Field label="Tempo">
+        <ChoiceChips options={TIMES} value={time} onChange={onTime} label="Tempo" />
+      </Field>
+
+      <View style={styles.separator} />
+      <Field label="Dificuldade">
+        <ScaleSlider options={DIFFICULTIES} value={difficulty} onChange={onDifficulty} label="Dificuldade" />
+      </Field>
+
+      <View style={styles.separator} />
+      <Field label="Orçamento">
+        <ScaleSlider options={BUDGETS} value={budget} onChange={onBudget} label="Orçamento" />
+      </Field>
+
+      <View style={styles.separator} />
+      <Field label="Preferências" optional>
+        <PreferenceChips diets={diets} onDiets={onDiets} extras={extras} onExtras={onExtras} />
+      </Field>
     </>
   );
 }
@@ -493,7 +486,7 @@ function DishInputHint({
   const tint = useTint();
   const the = KIND[kind].the;
   let icon: IconName = "document-text-outline";
-  let text = `Texto colado: a IA organiza ${the} como está, sem mudar o tempo, a dificuldade nem os ingredientes.`;
+  let text = `Texto colado: a IA mantém ${the} o mais fiel possível ao texto.`;
   if (input.mode === "link") {
     const platform = parseSource(input.url)?.platform ?? "site";
     const where = platform === "site" ? "de site" : `do ${PLATFORM_LABEL[platform]}`;
@@ -512,198 +505,147 @@ function DishInputHint({
   );
 }
 
+/** Bolinha da escala e marcas das opções no trilho. */
+const THUMB = 26;
+const STOP = 8;
+
 /**
- * "Ingredientes" numa linha só: a própria busca (no catálogo e nos preparos da pessoa),
- * com o "+" e o nome da seção no lugar do rótulo. O que é escolhido vira chip embaixo.
+ * Escala de escolha única (Dificuldade, Orçamento): do mínimo, à esquerda, ao máximo, à direita.
+ * Dá para arrastar a bolinha (para na opção mais perto ao soltar) ou tocar no trilho.
+ * Embaixo, o nome e a explicação da opção escolhida.
  */
-function IngredientField({
-  catalog,
-  ingredients,
-  onIngredients,
-  preps,
-  selectedPreps,
-  onPreps,
-}: IngredientProps) {
+function ScaleSlider<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: Choice<T>[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+}) {
   const tint = useTint();
-  const inputRef = useRef<TextInputInstance>(null);
-  const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
-  // Onde o campo está na tela e onde a busca termina, para ancorar a lista.
-  const [fieldY, setFieldY] = useState<number | null>(null);
-  const [searchBottom, setSearchBottom] = useState(0);
-  const q = normalizeSearch(query);
-  const chosen = useMemo(
-    () => new Set(ingredients.map(normalizeSearch)),
-    [ingredients],
-  );
-  const full = ingredients.length >= MAX_PANTRY;
-  const prepsFull = selectedPreps.length >= MAX_PREPS;
+  const last = options.length - 1;
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  // Largura útil do trilho (entre os centros da bolinha nas duas pontas).
+  const [width, setWidth] = useState(0);
+  const [pos] = useState(() => new Animated.Value(0));
+  // Opção sob o dedo enquanto arrasta (só vira escolha ao soltar). Null: parado.
+  const [preview, setPreview] = useState<number | null>(null);
+  const shown = preview ?? index;
 
-  // Tudo o que dá para escolher (preparos salvos e catálogo), já em ordem alfabética.
-  const options = useMemo(
-    () =>
-      [
-        ...preps.map((p) => ({ type: "prep" as const, id: p.id, name: p.name })),
-        ...catalog.map((i) => ({
-          type: "ingredient" as const,
-          id: i.id,
-          name: i.name,
-        })),
-      ]
-        .map((o) => ({ ...o, search: normalizeSearch(o.name) }))
-        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-    [preps, catalog],
-  );
+  // Parado, a bolinha vai (com mola) para a opção escolhida.
+  useEffect(() => {
+    if (preview != null || !width) return;
+    Animated.spring(pos, {
+      toValue: last > 0 ? (index / last) * width : 0,
+      friction: 7,
+      tension: 140,
+      useNativeDriver: false,
+    }).start();
+  }, [index, width, preview, last, pos]);
 
-  // Ao tocar na caixa a lista já aparece inteira; digitar filtra.
-  const suggestions = useMemo(
-    (): Suggestion[] =>
-      options.filter((o) =>
-        o.type === "prep"
-          ? !prepsFull && !selectedPreps.includes(o.id) && o.search.includes(q)
-          : !full && !chosen.has(o.search) && o.search.includes(q),
-      ),
-    [options, q, prepsFull, selectedPreps, full, chosen],
-  );
-  const showList = focused || !!q;
-
-  const add = (item: Suggestion | undefined) => {
-    setQuery("");
-    if (!item) return;
-    if (item.type === "prep") onPreps([...selectedPreps, item.id]);
-    else onIngredients([...ingredients, item.name]);
+  const select = (i: number) => {
+    if (i === index) return;
+    haptic.tap();
+    onChange(options[i].value);
   };
 
-  const chosenPreps = preps.filter((p) => selectedPreps.includes(p.id));
-  const hasPreps = preps.length > 0;
-  const limit = full && (prepsFull || !hasPreps);
-  const placeholder = limit
-    ? "Limite atingido"
-    : hasPreps
-      ? "Ingredientes ou preparos (opcional)"
-      : "Ingredientes (opcional)";
+  // Recriado só quando a escolha, a largura ou as opções mudam: nada disso muda no meio do arraste.
+  const pan = useMemo(() => {
+    const drag = { startX: 0, index };
+    /** Posição do dedo no trilho → a bolinha acompanha e a opção mais perto fica em destaque. */
+    const follow = (x: number) => {
+      if (!width) return;
+      const clamped = Math.min(width, Math.max(0, x));
+      pos.setValue(clamped);
+      const i = Math.round((clamped / width) * last);
+      if (i !== drag.index) {
+        drag.index = i;
+        haptic.tap();
+        setPreview(i);
+      }
+    };
+    const end = (commit: boolean) => {
+      setPreview(null);
+      if (commit && drag.index !== index) onChange(options[drag.index].value);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      // Não deixa a rolagem nem o arrastar da folha roubarem o gesto.
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        pos.stopAnimation();
+        drag.index = index;
+        setPreview(index);
+        // A área de toque tem meia bolinha de folga de cada lado.
+        drag.startX = e.nativeEvent.locationX - THUMB / 2;
+        follow(drag.startX);
+      },
+      onPanResponderMove: (_, g) => follow(drag.startX + g.dx),
+      onPanResponderRelease: () => end(true),
+      onPanResponderTerminate: () => end(false),
+    });
+  }, [index, width, last, options, onChange, pos]);
 
+  const hint = options[shown]?.hint;
   return (
-    <>
-      {/* onLayout: posição do campo na tela, para a lista abrir logo abaixo da busca. */}
+    <View style={{ gap: spacing.sm }}>
       <View
-        style={{ gap: spacing.xs }}
-        onLayout={(e) => setFieldY(e.nativeEvent.layout.y)}
+        {...pan.panHandlers}
+        onLayout={(e) => setWidth(Math.max(0, e.nativeEvent.layout.width - THUMB))}
+        style={s.scale}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={label}
+        accessibilityValue={{ text: options[shown]?.label }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "increment") select(Math.min(last, index + 1));
+          if (e.nativeEvent.actionName === "decrement") select(Math.max(0, index - 1));
+        }}
       >
-        {/* O "+" e o nome da seção ficam dentro da própria busca. */}
-        <View
-          style={[styles.input, s.search, limit && { opacity: 0.6 }]}
-          onLayout={(e) =>
-            setSearchBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)
-          }
-        >
-          <Pressable
-            onPress={() => inputRef.current?.focus()}
-            disabled={limit}
-            hitSlop={8}
-            accessible={false}
-            style={[s.addIcon, { backgroundColor: tint.background }]}
-          >
-            <Ionicons name="add" size={18} color={tint.color} />
-          </Pressable>
-          <TextInput
-            ref={inputRef}
-            value={query}
-            onChangeText={setQuery}
-            placeholder={placeholder}
-            placeholderTextColor={colors.muted}
-            accessibilityLabel={placeholder}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            returnKeyType="done"
-            // Com texto, "OK" adiciona o primeiro e continua; vazio, fecha a lista.
-            submitBehavior={q ? "submit" : "blurAndSubmit"}
-            onSubmitEditing={() => q && add(suggestions[0])}
-            editable={!limit}
-            maxLength={60}
-            {...NO_AUTOFILL}
-            style={s.searchInput}
-          />
+        {/* Filhos sem toque: o locationX vem sempre da área inteira. */}
+        <View style={s.scaleTrack} pointerEvents="none">
+          <Animated.View style={[s.scaleFill, { width: pos, backgroundColor: tint.color }]} />
         </View>
-
-        {(ingredients.length > 0 || chosenPreps.length > 0) && (
-          <View style={s.chips}>
-            {chosenPreps.map((p) => (
-              <Chip
-                key={p.id}
-                label={p.name}
-                onRemove={() =>
-                  onPreps(selectedPreps.filter((x) => x !== p.id))
-                }
-              />
-            ))}
-            {ingredients.map((name) => (
-              <Chip
-                key={name}
-                label={name}
-                onRemove={() =>
-                  onIngredients(ingredients.filter((x) => x !== name))
-                }
-              />
-            ))}
-          </View>
-        )}
+        {options.map((o, i) => {
+          // A marca do meio (o "normal") é um pouco maior.
+          const size = i * 2 === last ? STOP + 4 : STOP;
+          return (
+            <View
+              key={o.value}
+              pointerEvents="none"
+              style={[
+                s.scaleStop,
+                {
+                  left: THUMB / 2 + (last > 0 ? (i / last) * width : 0) - size / 2,
+                  width: size,
+                  height: size,
+                  borderRadius: size / 2,
+                },
+                i <= shown && { backgroundColor: tint.color },
+              ]}
+            />
+          );
+        })}
+        <Animated.View
+          pointerEvents="none"
+          style={[s.scaleThumb, { borderColor: tint.color, transform: [{ translateX: pos }] }]}
+        />
       </View>
-
-      {/*
-        Lista numa camada por cima do resto, logo abaixo da busca. Fica fora do campo (irmã dele
-        na tela), porque no Android o que sai dos limites do pai não recebe toques.
-      */}
-      {showList && fieldY != null && (suggestions.length > 0 || !!q) && (
-        <View style={[s.dropdown, { top: fieldY + searchBottom + spacing.xs }]}>
-          <ScrollView
-            style={s.suggestions}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-          >
-            {suggestions.length ? (
-              suggestions.map((item) => (
-                <Pressable
-                  key={`${item.type}-${item.id}`}
-                  onPress={() => add(item)}
-                  style={({ pressed }) => [
-                    s.suggestion,
-                    pressed && { backgroundColor: tint.background },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Adicionar ${item.name}${item.type === "prep" ? " (preparo)" : ""}`}
-                >
-                  <Ionicons
-                    name={item.type === "prep" ? KIND.PREP.icon : "add"}
-                    size={16}
-                    color={item.type === "prep" ? KIND.PREP.color : tint.color}
-                  />
-                  <Text style={[styles.body, { flex: 1 }]}>{item.name}</Text>
-                  {item.type === "prep" && (
-                    <Text style={[s.prepTag, { color: KIND.PREP.color }]}>
-                      Preparo
-                    </Text>
-                  )}
-                </Pressable>
-              ))
-            ) : (
-              <View style={s.suggestion}>
-                <Text style={[styles.muted, { flex: 1 }]}>
-                  Nada encontrado. Descreva no campo acima.
-                </Text>
-              </View>
-            )}
-          </ScrollView>
-        </View>
-      )}
-    </>
+      {/* Embaixo do trilho, só o nível escolhido, em destaque, com a explicação. */}
+      <Text style={styles.muted}>
+        <Text style={{ color: tint.color, fontWeight: "700" }}>{options[shown]?.label}</Text>
+        {hint ? `: ${hint}` : ""}
+      </Text>
+    </View>
   );
 }
 
-/** Item da busca de ingredientes: ingrediente do catálogo ou preparo da pessoa. */
-type Suggestion = { type: "ingredient" | "prep"; id: string; name: string };
-
-/** Escolha única em chips (Tempo, Dificuldade). */
+/** Escolha única em chips (Tempo). */
 function ChoiceChips<T extends string | null>({
   options,
   value,
@@ -903,57 +845,32 @@ const s = StyleSheet.create({
     color: colors.text,
   },
   choiceText: { fontSize: 13, lineHeight: 18, color: colors.muted },
-  prepTag: { fontSize: 12, fontWeight: "600" },
-  addIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  // Caixa da busca de ingredientes: o visual do campo, com o "+" dentro.
-  search: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: 0,
-    paddingLeft: spacing.sm,
-  },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: colors.text,
-  },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
-  // Camada da lista de ingredientes: por cima do resto da tela, com sombra.
-  dropdown: {
+  // Escala (Dificuldade, Orçamento): área de toque alta, trilho fino no meio.
+  scale: { height: 40, justifyContent: "center" },
+  scaleTrack: {
+    position: "absolute",
+    left: THUMB / 2,
+    right: THUMB / 2,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    overflow: "hidden",
+  },
+  scaleFill: { height: 4 },
+  scaleStop: { position: "absolute", backgroundColor: colors.border },
+  scaleThumb: {
     position: "absolute",
     left: 0,
-    right: 0,
-    zIndex: 20,
-    elevation: 8,
-    borderRadius: radius.md,
+    width: THUMB,
+    height: THUMB,
+    borderRadius: THUMB / 2,
+    borderWidth: 3,
     backgroundColor: colors.card,
     shadowColor: "#3D342E",
-    shadowOpacity: 0.16,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-  },
-  suggestions: {
-    // Rola dentro da caixa (cerca de 6 itens à vista) em vez de esticar a tela.
-    maxHeight: 264,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    overflow: "hidden",
-    backgroundColor: colors.card,
-  },
-  suggestion: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
 });
