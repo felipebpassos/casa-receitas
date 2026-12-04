@@ -4,6 +4,7 @@ import { Tabs, usePathname } from 'expo-router';
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MoreDrawer } from '@/components/MoreDrawer';
+import { PantryIcon } from '@/components/PantryIcon';
 import { colors } from '@/components/theme';
 import { useAuth } from '@/context/AuthProvider';
 
@@ -46,7 +47,7 @@ export default function TabLayout() {
           name="despensa"
           options={{
             title: 'Despensa',
-            tabBarIcon: ({ color, size }) => <MaterialIcons name="checklist" size={size} color={color as string} />,
+            tabBarIcon: ({ color, size }) => <PantryIcon size={size} color={color as string} />,
           }}
         />
         <Tabs.Screen

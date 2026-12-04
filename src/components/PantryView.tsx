@@ -398,7 +398,7 @@ function StarterCard({ onStart }: { onStart: () => void }) {
         🧺
       </Text>
       <Text style={styles.emptyTitle}>Sua despensa está vazia</Text>
-      <Text style={styles.emptySubtitle}>Adicione os ingredientes que já tem em casa ou clique abaixo para começar com os ingredientes mais comuns.</Text>
+      <Text style={styles.emptySubtitle}>Adicione os ingredientes que já tem em casa ou clique abaixo para começar com os itens mais básicos.</Text>
       <Button title="Começar com o básico" icon="sparkles" onPress={onStart} style={{ alignSelf: 'stretch', marginTop: spacing.sm }} />
     </View>
   );
