@@ -72,6 +72,29 @@ export async function searchPublicProfiles(q: string, excludeUserId: string | nu
     .map((p) => ({ id: p.id, name: p.username, recipeCount: Number(p.recipe_count) }));
 }
 
+export const ADMIN_PEOPLE_PAGE_SIZE = 20;
+
+export type PersonPage = {
+  items: PublicPersonSummary[];
+  /** Usuários da busca, em todas as páginas. */
+  total: number;
+};
+
+/** Explorar > Usuários para admin: todos os usuários, em páginas, por trecho do nome de usuário. */
+export async function listProfilesAsAdmin(q: string, opts: { offset?: number; limit?: number } = {}): Promise<PersonPage> {
+  const { data, error, status } = await supabase.rpc('admin_list_profiles', {
+    q,
+    p_limit: opts.limit ?? ADMIN_PEOPLE_PAGE_SIZE,
+    p_offset: opts.offset ?? 0,
+  });
+  if (error) throw serviceError({ ...error, status });
+  const rows = data as { id: string; username: string | null; recipe_count: number; total_count: number }[];
+  return {
+    items: rows.map((p) => ({ id: p.id, name: p.username, recipeCount: Number(p.recipe_count) })),
+    total: rows.length ? Number(rows[0].total_count) : 0,
+  };
+}
+
 export type PublicProfile = { id: string; name: string | null; recipes: PublicRecipeSummary[] };
 
 /** Perfil público: usuário e todas as receitas e preparos públicos da pessoa. */

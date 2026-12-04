@@ -8,7 +8,7 @@ import { colors, spacing } from '@/components/theme';
 import { Chip, EmptyState, Loading, SearchBar, styles } from '@/components/ui';
 import { useAuth } from '@/context/AuthProvider';
 import { useData } from '@/context/DataProvider';
-import { searchPublicProfiles, searchPublicRecipes, type PublicPersonSummary } from '@/lib/publicLibrary';
+import { listProfilesAsAdmin, searchPublicProfiles, searchPublicRecipes, type PersonPage, type PublicPersonSummary } from '@/lib/publicLibrary';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { PublicRecipeSummary } from '@/lib/types';
 
@@ -51,6 +51,7 @@ const EMPTY_TEXT: Record<KindFilter, { allSaved: string; allSavedHint: string; n
 export default function ExploreScreen() {
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<ExploreFilter>('ALL');
+  const { isAdmin } = useData();
 
   if (!isSupabaseConfigured) {
     return (
@@ -66,7 +67,7 @@ export default function ExploreScreen() {
         <SearchBar
           value={query}
           onChangeText={setQuery}
-          placeholder={EXPLORE_PLACEHOLDER[kind]}
+          placeholder={kind === 'USER' && isAdmin ? 'Buscar usuários...' : EXPLORE_PLACEHOLDER[kind]}
           autoCapitalize={kind === 'USER' ? 'none' : undefined}
         />
       </View>
@@ -75,7 +76,15 @@ export default function ExploreScreen() {
           <Chip key={f.value} label={f.label} selected={kind === f.value} onPress={() => setKind(f.value)} />
         ))}
       </View>
-      {kind === 'USER' ? <PeopleResults query={query} /> : <RecipeResults key={kind} query={query} kind={kind} />}
+      {kind === 'USER' ? (
+        isAdmin ? (
+          <AdminPeopleResults query={query} />
+        ) : (
+          <PeopleResults query={query} />
+        )
+      ) : (
+        <RecipeResults key={kind} query={query} kind={kind} />
+      )}
     </View>
   );
 }
@@ -124,6 +133,131 @@ function PeopleResults({ query }: { query: string }) {
       renderItem={({ item }) => <PersonListItem person={item} />}
       ListEmptyComponent={
         <EmptyState icon="search" title="Ninguém encontrado" subtitle={`Ninguém com o usuário "${term.replace(/^@+/, '')}". Confira se digitou o nome exato.`} />
+      }
+    />
+  );
+}
+
+/** Admin: todos os usuários em páginas (carrega mais ao chegar no fim); a busca filtra por trecho do usuário. */
+function AdminPeopleResults({ query }: { query: string }) {
+  const term = query.trim();
+  const [page, setPage] = useState<PersonPage>({ items: [], total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<unknown>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  // Cada busca nova invalida as páginas que ainda estavam chegando da anterior.
+  const generation = useRef(0);
+
+  // Digitação espera 300 ms; "tentar de novo" e puxar para atualizar buscam na hora.
+  const immediate = useRef(false);
+  const lastTerm = useRef(term);
+  const retry = () => {
+    immediate.current = true;
+    setRefreshing(true);
+    setTick((t) => t + 1);
+  };
+
+  useEffect(() => {
+    const gen = ++generation.current;
+    const delay = immediate.current || lastTerm.current === term ? 0 : 300;
+    immediate.current = false;
+    lastTerm.current = term;
+    const t = setTimeout(async () => {
+      setLoadingMore(false);
+      setMoreError(null);
+      try {
+        const data = await listProfilesAsAdmin(term);
+        if (gen === generation.current) {
+          setPage(data);
+          setError(null);
+        }
+      } catch (e) {
+        if (gen === generation.current) setError(e);
+      } finally {
+        if (gen === generation.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    }, delay);
+    return () => clearTimeout(t);
+  }, [term, tick]);
+
+  const hasMore = page.items.length < page.total;
+
+  const loadMore = async (afterError = false) => {
+    if (loading || loadingMore || refreshing || !hasMore || (moreError && !afterError)) return;
+    const gen = generation.current;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const data = await listProfilesAsAdmin(term, { offset: page.items.length });
+      if (gen !== generation.current) return;
+      setPage((prev) => {
+        const seen = new Set(prev.items.map((p) => p.id));
+        const items = [...prev.items, ...data.items.filter((p) => !seen.has(p.id))];
+        // Página vazia: a lista encolheu desde a primeira página; para de pedir mais.
+        return { items, total: data.items.length ? Math.max(data.total, items.length) : items.length };
+      });
+    } catch (e) {
+      if (gen === generation.current) setMoreError(e);
+    } finally {
+      if (gen === generation.current) setLoadingMore(false);
+    }
+  };
+
+  if (loading) return <Loading />;
+
+  if (error && page.items.length === 0) {
+    return <ErrorView error={error} context={{ title: 'Não foi possível carregar os usuários' }} onRetry={retry} retrying={refreshing} />;
+  }
+
+  return (
+    <FlatList
+      data={page.items}
+      keyExtractor={(p) => p.id}
+      contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm }}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={retry} colors={[colors.primary]} tintColor={colors.primary} />}
+      onEndReached={() => loadMore()}
+      onEndReachedThreshold={0.5}
+      ListHeaderComponent={
+        <>
+          {error ? (
+            <ErrorBanner
+              error={error}
+              message="Não foi possível atualizar. Mostrando os últimos resultados carregados."
+              onRetry={retry}
+              retrying={refreshing}
+              onDismiss={() => setError(null)}
+              style={{ marginBottom: spacing.xs }}
+            />
+          ) : null}
+          {page.total > 0 ? (
+            <Text style={styles.muted} accessibilityLiveRegion="polite">
+              {page.total === 1 ? '1 usuário' : `${page.total.toLocaleString('pt-BR')} usuários`}
+            </Text>
+          ) : null}
+        </>
+      }
+      ListFooterComponent={
+        loadingMore ? (
+          <ActivityIndicator color={colors.primary} style={{ paddingVertical: spacing.md }} />
+        ) : moreError ? (
+          <ErrorBanner error={moreError} message="Não foi possível carregar mais usuários." onRetry={() => loadMore(true)} />
+        ) : undefined
+      }
+      renderItem={({ item }) => <PersonListItem person={item} />}
+      ListEmptyComponent={
+        error ? undefined : term ? (
+          <EmptyState icon="search" title="Ninguém encontrado" subtitle={`Nenhum usuário com "${term.replace(/^@+/, '')}" no nome.`} />
+        ) : (
+          <EmptyState icon="people-outline" title="Nenhum usuário ainda" />
+        )
       }
     />
   );

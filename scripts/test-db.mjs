@@ -370,6 +370,18 @@ const pending = await anon.rpc('search_public_profiles', { q: g2.username });
 ok(pending.data?.length === 0, 'busca não acha quem ainda não confirmou o usuário', pending.data);
 const confirmed = await anon.rpc('search_public_profiles', { q: g1b.username });
 ok(confirmed.data?.length === 1 && confirmed.data[0].id === G1.id, 'busca acha depois de confirmar', confirmed.data);
+// Admin: lista todos os usuários em páginas, por trecho do usuário (inclui quem não confirmou).
+const adminAll = await C.c.rpc('admin_list_profiles', { q: '', p_limit: 2 });
+ok(adminAll.data?.length === 2 && Number(adminAll.data[0].total_count) >= 4 && !adminAll.data.some((p) => p.id === C.id), 'admin lista usuários paginados (sem ele mesmo)', adminAll.error ?? adminAll.data);
+const adminNext = await C.c.rpc('admin_list_profiles', { q: '', p_limit: 2, p_offset: 2 });
+ok(adminNext.data?.length > 0 && !adminNext.data.some((p) => adminAll.data.some((q) => q.id === p.id)), 'admin: próxima página não repete', adminNext.error ?? adminNext.data);
+const adminPartial = await C.c.rpc('admin_list_profiles', { q: `@${A.username.slice(0, -1).toUpperCase()}` });
+ok(adminPartial.data?.some((p) => p.id === A.id), 'admin acha por trecho do usuário (com @ e maiúsculas)', adminPartial.error ?? adminPartial.data);
+const adminPending = await C.c.rpc('admin_list_profiles', { q: g2.username });
+ok(adminPending.data?.some((p) => p.id === G2.id), 'admin vê quem ainda não confirmou o usuário', adminPending.error ?? adminPending.data);
+ok((await A.c.rpc('admin_list_profiles', { q: '' })).error?.code === '42501', 'quem não é admin não lista usuários');
+ok(!!(await anon.rpc('admin_list_profiles', { q: '' })).error, 'visitante não lista usuários');
+
 const authorRow = (await anon.rpc('list_user_public_recipes', { p_user: A.id })).data?.[0];
 ok(!authorRow || authorRow.author_name === A.username, 'autor das receitas públicas é o usuário', authorRow);
 
