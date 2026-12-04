@@ -19,8 +19,8 @@ import { UndoBar } from './UndoBar';
 type Tab = 'ingredients' | 'preps';
 type Kind = 'ingredient' | 'prep';
 
-/** Algo que tem em casa, na estante. `dot`: entra numa receita da semana. */
-type ChipItem = { id: string; name: string; dot: boolean };
+/** Algo que tem em casa, na estante. */
+type ChipItem = { id: string; name: string };
 
 /** Linhas da lista, abaixo do cabeçalho: a estante (o que tem) ou o catálogo (ao adicionar). */
 type Row =
@@ -28,7 +28,6 @@ type Row =
   | { type: 'chips'; key: string; kind: Kind; items: ChipItem[] }
   | { type: 'category'; key: string; category: IngredientCategory; owned: number; open: boolean; first: boolean }
   | { type: 'pick'; key: string; kind: Kind; id: string; name: string; have: boolean; first: boolean; nested: boolean }
-  | { type: 'legend'; key: string }
   | { type: 'starter'; key: string }
   | { type: 'empty'; key: string; text: string };
 
@@ -51,7 +50,7 @@ const NO_PREPS = 'Você ainda não tem preparos. Cadastre um no + do caderno (es
 export function PantryView({
   items,
 }: {
-  /** Ingredientes do plano desta semana (os mesmos da lista de compras): ganham um ponto na estante. */
+  /** Ingredientes do plano desta semana (os mesmos da lista de compras): ao tirar um deles, o aviso diz que ele volta para a lista. */
   items: ShoppingItem[];
 }) {
   const { catalog, recipes, getIngredient } = useData();
@@ -75,7 +74,7 @@ export function PantryView({
   const rows = useMemo<Row[]>(() => {
     if (!pantry.loaded) return [];
     const matches = (name: string) => !q || normalizeSearch(name).includes(q);
-    const chip = (e: { id: string; name: string }): ChipItem => ({ id: e.id, name: e.name, dot: weekIds.has(e.id) });
+    const chip = (e: { id: string; name: string }): ChipItem => ({ id: e.id, name: e.name });
     const out: Row[] = [];
     const pick = (kind: Kind, e: { id: string; name: string }, nested = false): PickRowData => ({
       type: 'pick',
@@ -94,7 +93,7 @@ export function PantryView({
         if (!out.length) out.push({ type: 'empty', key: 'empty', text: preps.length ? 'Nenhum preparo com esse nome.' : NO_PREPS });
         return out;
       }
-      if (ownedPreps.length) out.push({ type: 'chips', key: 'c:preps', kind: 'prep', items: ownedPreps.map((r) => ({ id: r.id, name: r.name, dot: false })) });
+      if (ownedPreps.length) out.push({ type: 'chips', key: 'c:preps', kind: 'prep', items: ownedPreps.map(chip) });
       else out.push({ type: 'empty', key: 'empty', text: preps.length ? `Nenhum preparo pronto agora. Toque em “${ADD_LABEL}” para marcar o que tem.` : NO_PREPS });
       return out;
     }
@@ -119,13 +118,12 @@ export function PantryView({
 
     // Estante: só o que tem, por categoria (Básico por último).
     if (!ownedIngredients.length) return [{ type: 'starter', key: 'starter' }];
-    if (ownedIngredients.some((i) => weekIds.has(i.id))) out.push({ type: 'legend', key: 'legend' });
     for (const shelf of groupByCategory(ownedIngredients)) {
       out.push({ type: 'section', key: `s:${shelf.category}`, category: shelf.category, count: shelf.items.length });
       out.push({ type: 'chips', key: `c:${shelf.category}`, kind: 'ingredient', items: shelf.items.map(chip) });
     }
     return out;
-  }, [pantry.loaded, pantry.ingredients, pantry.preps, q, tab, adding, preps, ownedPreps, catalog, ownedIngredients, weekIds, openCategories]);
+  }, [pantry.loaded, pantry.ingredients, pantry.preps, q, tab, adding, preps, ownedPreps, catalog, ownedIngredients, openCategories]);
 
   const setHave = (kind: Kind, id: string, has: boolean) => (kind === 'ingredient' ? pantry.setIngredient(id, has) : pantry.setPrep(id, has));
 
@@ -254,13 +252,6 @@ export function PantryView({
         return <CategoryRow row={row} onToggle={() => toggleCategory(row.category)} />;
       case 'pick':
         return <PickRow row={row} query={query} onPress={() => togglePick(row)} />;
-      case 'legend':
-        return (
-          <View style={[styles.row, local.legend]}>
-            <View style={local.dot} />
-            <Text style={styles.muted}>usado nas receitas da semana</Text>
-          </View>
-        );
       case 'starter':
         return <StarterCard onStart={addStarter} />;
       case 'empty':
@@ -326,11 +317,11 @@ function ShelfChip({ item, prep, onPress }: { item: ChipItem; prep: boolean; onP
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${item.name}${item.dot ? ', usado nas receitas da semana' : ''}`}
+      accessibilityLabel={item.name}
       accessibilityHint="Toque para tirar da despensa"
       style={({ pressed }) => [local.chip, pressed && { backgroundColor: colors.primaryLight }]}
     >
-      {prep ? <Ionicons name={KIND.PREP.icon} size={14} color={KIND.PREP.color} /> : item.dot ? <View style={local.dot} /> : null}
+      {prep && <Ionicons name={KIND.PREP.icon} size={14} color={KIND.PREP.color} />}
       <Text style={local.chipText} numberOfLines={1}>
         {item.name}
       </Text>
@@ -425,8 +416,6 @@ const local = StyleSheet.create({
     maxWidth: '100%',
   },
   chipText: { flexShrink: 1, fontSize: 14, color: colors.text },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary },
-  legend: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   empty: { textAlign: 'center', padding: spacing.xl },
   category: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.card },
   pick: { gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, backgroundColor: colors.card },

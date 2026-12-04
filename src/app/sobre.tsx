@@ -35,7 +35,7 @@ const MORE_FAQ: FaqItem[] = [
   {
     question: 'Para que serve a Despensa?',
     answer:
-      'A aba Despensa guarda o que você tem em casa, separado por categoria (Hortifruti, Laticínios, Básico...). Ela se liga à lista de compras: o que está na despensa já aparece riscado na lista, e riscar um item na lista marca ele na despensa para as próximas semanas. Na aba Preparos, marque o que você tem pronto (ex.: um molho no congelador): os ingredientes dele não entram na lista. Um ponto laranja mostra o que é usado nas receitas desta semana.',
+      'A aba Despensa guarda o que você tem em casa, separado por categoria (Hortifruti, Laticínios, Básico...). Ela se liga à lista de compras: o que está na despensa já aparece riscado na lista, e riscar um item na lista marca ele na despensa para as próximas semanas. Na aba Preparos, marque o que você tem pronto (ex.: um molho no congelador): os ingredientes dele não entram na lista.',
   },
   {
     question: 'Como adicionar ou tirar itens da Despensa?',

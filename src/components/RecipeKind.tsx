@@ -57,7 +57,7 @@ export const KIND: Record<RecipeKind, KindMeta> = {
     color: colors.primary,
     background: colors.primaryLight,
     description: 'Um prato completo. Pode usar seus preparos como ingrediente.',
-    examples: 'Risoto, lasanha, feijoada, moqueca, ...',
+    examples: 'Risoto, lasanha, feijoada, moqueca...',
     namePlaceholder: 'Ex.: Lasanha à bolonhesa',
   },
   PREP: {

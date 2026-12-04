@@ -5,7 +5,7 @@ import { usePantry } from '@/context/PantryProvider';
 import { addDays, today, weekStartOf } from '@/lib/dates';
 import { shoppingItems } from '@/lib/shopping';
 
-/** Aba Despensa: o que tem em casa. Os ingredientes das receitas desta semana ganham um ponto. */
+/** Aba Despensa: o que tem em casa. Recebe os ingredientes das receitas desta semana para o aviso de Desfazer. */
 export default function PantryScreen() {
   const data = useData();
   const pantry = usePantry();
