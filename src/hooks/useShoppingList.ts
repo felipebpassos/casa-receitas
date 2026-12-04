@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthProvider';
 import { today, weekStartOf } from '@/lib/dates';
 import { newId } from '@/lib/ids';
-import { emptyWeekList, pruneWeeks, type ListStore, type WeekList } from '@/lib/shopping';
+import { emptyWeekList, pruneWeeks, type ListExtra, type ListStore, type WeekList } from '@/lib/shopping';
 
 const keyFor = (userId: string | null) => `receitas-de-casa:shopping:v1:${userId ?? 'local'}`;
 
@@ -55,10 +55,13 @@ export function useShoppingList(weekStart: string) {
     removeItem: (ingredientId: string) => update((w) => ({ ...w, removed: [...w.removed.filter((id) => id !== ingredientId), ingredientId] })),
     restoreItem: (ingredientId: string) => update((w) => ({ ...w, removed: w.removed.filter((id) => id !== ingredientId) })),
     restoreAll: () => update((w) => ({ ...w, removed: [] })),
-    addExtra: (name: string, quantity: number | null, unit: string | null) =>
-      update((w) => ({ ...w, extras: [...w.extras, { id: newId(), name: name.trim(), quantity, unit, checked: false }] })),
+    /** `ingredientId`: escolhido no catálogo (null = nome livre). */
+    addExtra: (name: string, quantity: number | null, unit: string | null, ingredientId: string | null = null) =>
+      update((w) => ({ ...w, extras: [...w.extras, { id: newId(), name: name.trim(), quantity, unit, checked: false, ingredientId }] })),
     toggleExtra: (id: string) => update((w) => ({ ...w, extras: w.extras.map((e) => (e.id === id ? { ...e, checked: !e.checked } : e)) })),
     removeExtra: (id: string) => update((w) => ({ ...w, extras: w.extras.filter((e) => e.id !== id) })),
+    /** Desfazer: devolve um item avulso apagado, como estava. */
+    restoreExtra: (extra: ListExtra) => update((w) => ({ ...w, extras: [...w.extras.filter((e) => e.id !== extra.id), extra] })),
   };
 }
 

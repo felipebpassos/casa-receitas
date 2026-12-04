@@ -255,6 +255,7 @@ export function SearchBar({
   autoFocus,
   autoCapitalize,
   icon = 'search',
+  clearable = true,
   style,
 }: {
   value: string;
@@ -267,6 +268,8 @@ export function SearchBar({
   autoCapitalize?: TextInputProps['autoCapitalize'];
   /** Ícone à esquerda (padrão: lupa; ex.: "add" num campo de adicionar). */
   icon?: IconName;
+  /** Botão de limpar dentro do campo (desligue quando já houver um "fechar" ao lado que limpa). */
+  clearable?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
@@ -291,7 +294,7 @@ export function SearchBar({
         returnKeyType="search"
         onSubmitEditing={onSubmit}
       />
-      {value.length > 0 && <IconButton name="close-circle" label="Limpar busca" size={18} onPress={() => onChangeText('')} />}
+      {clearable && value.length > 0 && <IconButton name="close-circle" label="Limpar busca" size={18} onPress={() => onChangeText('')} />}
     </View>
   );
 }

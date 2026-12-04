@@ -2,35 +2,36 @@
 
 /**
  * Editor de texto rico (DOM component): no celular roda numa WebView, na web é um componente comum.
- * Só oferece negrito, itálico e listas; o HTML gerado é normalizado em `sanitizeRichText` ao salvar.
- * Use pelo wrapper nativo `RichTextField`, que cuida da altura.
+ * Só a área de texto: a barra de formatação é nativa (em `RichTextField`, que também cuida da altura
+ * e da borda) e manda os comandos por `ref.run(...)`.
+ * O HTML gerado é normalizado em `sanitizeRichText` ao salvar.
  */
-import { IS_DOM, type DOMProps } from 'expo/dom';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { IS_DOM, useDOMImperativeHandle, type DOMProps } from 'expo/dom';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { NO_ACTIVE, type RichTextActive, type RichTextCommand, type RichTextEditorHandle } from './richTextCommands';
 import { colors } from './theme';
 
-type Command = 'bold' | 'italic' | 'insertOrderedList' | 'insertUnorderedList';
-
-const NO_ACTIVE: Record<Command, boolean> = { bold: false, italic: false, insertOrderedList: false, insertUnorderedList: false };
-
 type Props = {
+  ref?: Ref<RichTextEditorHandle>;
   initialHtml: string;
   placeholder?: string;
   invalid?: boolean;
   onChange: (html: string) => Promise<void> | void;
-  /** Altura do editor, para a WebView acompanhar o conteúdo. */
+  /** Altura do conteúdo, para a WebView acompanhar. */
   onHeight?: (height: number) => Promise<void> | void;
+  /** Estado dos botões de formatação na posição do cursor. */
+  onActive?: (active: RichTextActive) => Promise<void> | void;
+  onFocusChange?: (focused: boolean) => Promise<void> | void;
   dom?: DOMProps;
 };
 
-export default function RichTextEditor({ initialHtml, placeholder, invalid, onChange, onHeight }: Props) {
+export default function RichTextEditor({ ref, initialHtml, placeholder, invalid, onChange, onHeight, onActive, onFocusChange }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const savedRange = useRef<Range | null>(null);
   const loaded = useRef(false);
-  const [active, setActive] = useState(NO_ACTIVE);
+  const lastActive = useRef('');
   const [empty, setEmpty] = useState(!initialHtml);
-  const [focused, setFocused] = useState(false);
 
   // Conteúdo inicial só uma vez: depois o DOM é a fonte da verdade (senão o cursor pula).
   useEffect(() => {
@@ -50,7 +51,7 @@ export default function RichTextEditor({ initialHtml, placeholder, invalid, onCh
   useEffect(() => {
     if (!IS_DOM) return;
     document.body.style.margin = '0';
-    document.body.style.background = colors.background;
+    document.body.style.background = 'transparent';
   }, []);
 
   useEffect(() => {
@@ -61,18 +62,14 @@ export default function RichTextEditor({ initialHtml, placeholder, invalid, onCh
     return () => observer.disconnect();
   }, [onHeight]);
 
-  // Acompanha a seleção: guarda a posição do cursor e o estado dos botões.
-  useEffect(() => {
-    const onSelection = () => {
-      const el = editorRef.current;
-      const sel = document.getSelection();
-      if (!el || !sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
-      savedRange.current = sel.getRangeAt(0).cloneRange();
-      setActive(readActive());
-    };
-    document.addEventListener('selectionchange', onSelection);
-    return () => document.removeEventListener('selectionchange', onSelection);
-  }, []);
+  /** Avisa o estado dos botões só quando muda (cada aviso atravessa a ponte com o nativo). */
+  const reportActive = () => {
+    const next = readActive();
+    const key = JSON.stringify(next);
+    if (key === lastActive.current) return;
+    lastActive.current = key;
+    onActive?.(next);
+  };
 
   const emit = () => {
     const el = editorRef.current;
@@ -81,103 +78,82 @@ export default function RichTextEditor({ initialHtml, placeholder, invalid, onCh
     onChange(el.innerHTML);
   };
 
-  const run = (command: Command) => {
-    const el = editorRef.current;
-    if (!el) return;
-    if (document.activeElement !== el) {
-      el.focus();
+  // Versões atuais para os ouvintes registrados uma vez só (seleção e handle).
+  const latest = useRef({ emit, reportActive });
+  useEffect(() => {
+    latest.current = { emit, reportActive };
+  });
+
+  // Acompanha a seleção: guarda a posição do cursor e o estado dos botões.
+  useEffect(() => {
+    const onSelection = () => {
+      const el = editorRef.current;
       const sel = document.getSelection();
-      if (sel && savedRange.current) {
-        sel.removeAllRanges();
-        sel.addRange(savedRange.current);
-      }
-    }
-    document.execCommand(command, false);
-    setActive(readActive());
-    emit();
-  };
+      if (!el || !sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+      savedRange.current = sel.getRangeAt(0).cloneRange();
+      latest.current.reportActive();
+    };
+    document.addEventListener('selectionchange', onSelection);
+    return () => document.removeEventListener('selectionchange', onSelection);
+  }, []);
 
-  const borderColor = invalid ? colors.danger : focused ? colors.primary : colors.border;
-
-  return (
-    <div ref={rootRef} style={{ ...css.box, borderColor, backgroundColor: invalid ? '#FFF8F6' : colors.card }}>
-      <style>{EDITOR_CSS}</style>
-      <div style={css.toolbar} role="toolbar" aria-label="Formatação">
-        <ToolButton label="Negrito" active={active.bold} onPress={() => run('bold')}>
-          <span style={{ fontWeight: 800, fontSize: 17, fontFamily: 'Georgia, serif' }}>B</span>
-        </ToolButton>
-        <ToolButton label="Itálico" active={active.italic} onPress={() => run('italic')}>
-          <span style={{ fontStyle: 'italic', fontSize: 18, fontFamily: 'Georgia, serif' }}>I</span>
-        </ToolButton>
-        <div style={css.divider} />
-        <ToolButton label="Lista numerada" active={active.insertOrderedList} onPress={() => run('insertOrderedList')}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
-          </svg>
-        </ToolButton>
-        <ToolButton label="Lista com marcadores" active={active.insertUnorderedList} onPress={() => run('insertUnorderedList')}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M9 6h12M9 12h12M9 18h12" />
-            <circle cx="4" cy="6" r="1.3" fill="currentColor" stroke="none" />
-            <circle cx="4" cy="12" r="1.3" fill="currentColor" stroke="none" />
-            <circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none" />
-          </svg>
-        </ToolButton>
-      </div>
-      <div style={{ position: 'relative' }}>
-        {empty && placeholder ? (
-          <div style={css.placeholder} aria-hidden>
-            {placeholder}
-          </div>
-        ) : null}
-        <div
-          ref={editorRef}
-          className="rte-content"
-          contentEditable
-          role="textbox"
-          aria-multiline
-          aria-label={placeholder ?? 'Texto'}
-          aria-invalid={invalid}
-          style={css.editor}
-          onInput={emit}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onPaste={(e) => {
-            // Cola só o texto, sem a formatação de outros sites.
-            e.preventDefault();
-            document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
-          }}
-        />
-      </div>
-    </div>
+  useDOMImperativeHandle(
+    ref ?? null,
+    () => ({
+      run: (command: unknown) => {
+        const el = editorRef.current;
+        if (!el || typeof command !== 'string' || !(command in NO_ACTIVE)) return;
+        // Tocar na barra (fora da WebView) pode ter tirado o foco: volta para onde o cursor estava.
+        if (document.activeElement !== el) {
+          el.focus();
+          const sel = document.getSelection();
+          if (sel && savedRange.current) {
+            sel.removeAllRanges();
+            sel.addRange(savedRange.current);
+          }
+        }
+        document.execCommand(command, false);
+        latest.current.reportActive();
+        latest.current.emit();
+      },
+    }),
+    [],
   );
-}
 
-function ToolButton({ label, active, onPress, children }: { label: string; active: boolean; onPress: () => void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      // Não tira o foco do texto ao tocar no botão.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onPress}
-      style={{
-        ...css.button,
-        backgroundColor: active ? colors.primaryLight : 'transparent',
-        color: active ? colors.primary : colors.text,
-      }}
-    >
-      {children}
-    </button>
+    <div ref={rootRef} style={{ ...css.box, backgroundColor: invalid ? '#FFF8F6' : colors.card }}>
+      <style>{EDITOR_CSS}</style>
+      {empty && placeholder ? (
+        <div style={css.placeholder} aria-hidden>
+          {placeholder}
+        </div>
+      ) : null}
+      <div
+        ref={editorRef}
+        className="rte-content"
+        contentEditable
+        role="textbox"
+        aria-multiline
+        aria-label={placeholder ?? 'Texto'}
+        aria-invalid={invalid}
+        style={css.editor}
+        onInput={emit}
+        onFocus={() => onFocusChange?.(true)}
+        onBlur={() => onFocusChange?.(false)}
+        onPaste={(e) => {
+          // Cola só o texto, sem a formatação de outros sites.
+          e.preventDefault();
+          document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+        }}
+      />
+    </div>
   );
 }
 
 const isEmpty = (el: HTMLElement) => !el.textContent?.trim() && !el.querySelector('li');
 
-function readActive(): Record<Command, boolean> {
-  const state = (c: Command) => {
+function readActive(): RichTextActive {
+  const state = (c: RichTextCommand) => {
     try {
       return document.queryCommandState(c);
     } catch {
@@ -201,34 +177,11 @@ const EDITOR_CSS = `
 
 const css: Record<string, CSSProperties> = {
   box: {
+    position: 'relative',
     boxSizing: 'border-box',
     width: '100%',
-    border: '1px solid',
-    borderRadius: 10,
-    overflow: 'hidden',
     fontFamily: FONT,
     WebkitTapHighlightColor: 'transparent',
-  },
-  toolbar: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 4,
-    padding: 4,
-    borderBottom: `1px solid ${colors.border}`,
-    backgroundColor: colors.background,
-  },
-  divider: { width: 1, height: 22, backgroundColor: colors.border, margin: '0 4px' },
-  button: {
-    width: 38,
-    height: 36,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    border: 'none',
-    borderRadius: 6,
-    padding: 0,
-    cursor: 'pointer',
-    fontFamily: FONT,
   },
   editor: {
     minHeight: 140,

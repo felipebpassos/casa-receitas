@@ -10,6 +10,7 @@ import { haptic } from '@/lib/haptics';
 import { animateNextLayout } from '@/lib/layoutAnimation';
 import { groupByCategory, STARTER_KIT } from '@/lib/pantry';
 import { normalizeSearch, type ShoppingItem } from '@/lib/shopping';
+import { Highlighted } from './Highlighted';
 import { KIND, KindIcon } from './RecipeKind';
 import { colors, fonts, radius, spacing } from './theme';
 import { Button, SearchBar, Segmented, styles } from './ui';
@@ -222,7 +223,7 @@ export function PantryView({
       <View style={styles.row}>
         {/* Toque no ícone ou na borda do campo não conta como "tocar fora". */}
         <View style={{ flex: 1 }} onStartShouldSetResponder={() => true}>
-          <SearchBar value={query} onChangeText={setQuery} onFocus={startAdding} placeholder={ADD_LABEL} icon="add" />
+          <SearchBar value={query} onChangeText={setQuery} onFocus={startAdding} placeholder={ADD_LABEL} icon="add" clearable={false} />
         </View>
         {adding && (
           <Pressable
@@ -255,7 +256,7 @@ export function PantryView({
       case 'category':
         return <CategoryRow row={row} onToggle={() => toggleCategory(row.category)} />;
       case 'pick':
-        return <PickRow row={row} onPress={() => togglePick(row)} />;
+        return <PickRow row={row} query={query} onPress={() => togglePick(row)} />;
       case 'legend':
         return (
           <View style={[styles.row, local.legend]}>
@@ -363,7 +364,8 @@ function CategoryRow({ row, onToggle }: { row: CategoryRowData; onToggle: () => 
 }
 
 /** Linha do catálogo ao adicionar: "+" adiciona; com ✓, já está em casa (tocar tira). */
-function PickRow({ row, onPress }: { row: PickRowData; onPress: () => void }) {
+/** `query`: o que foi digitado na busca, em negrito no nome. */
+function PickRow({ row, query, onPress }: { row: PickRowData; query: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
@@ -380,7 +382,9 @@ function PickRow({ row, onPress }: { row: PickRowData; onPress: () => void }) {
       ]}
     >
       {row.kind === 'prep' && <KindIcon kind="PREP" size={28} />}
-      <Text style={[styles.body, { flex: 1 }]}>{row.name}</Text>
+      <Text style={[styles.body, { flex: 1 }]}>
+        <Highlighted text={row.name} query={query} />
+      </Text>
       {row.have && <Text style={local.haveText}>Em casa</Text>}
       <View style={[local.mark, row.have && local.markOn]}>
         <Ionicons name={row.have ? 'checkmark' : 'add'} size={row.have ? 16 : 18} color={row.have ? colors.onPrimary : colors.primary} />

@@ -3,12 +3,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   allowedSubRecipes,
+  formatAmounts,
   formatQuantity,
   inferKind,
   normalizeSearch,
   pantryFromLegacyLists,
   pruneWeeks,
   readyPrepsUsed,
+  searchByName,
   shoppingItems,
   shoppingListText,
   type NeedsContext,
@@ -70,8 +72,8 @@ test('cada ingrediente aparece uma vez, com a receita e o preparo que o usam', (
   const items = shoppingItems([{ recipeId: 'bife', date: QUA }], ctx([arroz, bife]));
   assert.deepEqual(items.map((i) => i.name), ['Arroz', 'Bife', 'Cebola']);
   assert.deepEqual(item(items, 'cebola').uses, [
-    { recipeId: 'bife', name: 'Bife acebolado', kind: 'RECIPE', planned: true, partOf: [], dates: [QUA] },
-    { recipeId: 'arroz', name: 'Arroz', kind: 'PREP', planned: false, partOf: ['Bife acebolado'], dates: [QUA] },
+    { recipeId: 'bife', name: 'Bife acebolado', kind: 'RECIPE', planned: true, partOf: [], dates: [QUA], amounts: [{ quantity: 1, unit: 'unidade' }] },
+    { recipeId: 'arroz', name: 'Arroz', kind: 'PREP', planned: false, partOf: ['Bife acebolado'], dates: [QUA], amounts: [{ quantity: 1, unit: 'unidade' }] },
   ]);
 });
 
@@ -87,6 +89,8 @@ test('preparo usado por duas receitas: um uso só, com as duas receitas e os doi
   assert.equal(rest.length, 0);
   assert.deepEqual(carne.partOf, ['Macarrão à bolonhesa', 'Lasanha']);
   assert.deepEqual(carne.dates, [QUA, SEX]);
+  // Quantidade do preparo feito uma vez (não soma a cada receita que o usa).
+  assert.deepEqual(carne.amounts, [{ quantity: 500, unit: 'g' }]);
   // Mussarela vai nas duas receitas: dois usos, pela ordem dos dias.
   assert.deepEqual(item(items, 'mussarela').uses.map((u) => u.recipeId), ['lasanha', 'macarrao']);
 });
@@ -101,6 +105,8 @@ test('receita planejada duas vezes: um uso, com os dois dias', () => {
   );
   assert.deepEqual(item(items, 'massa').uses.map((u) => u.dates), [[SEG, SEX]]);
   assert.deepEqual(item(items, 'tomate').uses.map((u) => u.dates), [[SEG, SEX]]);
+  // Quantidade de uma vez feita, não somada pelos dois dias.
+  assert.deepEqual(item(items, 'massa').uses.map((u) => u.amounts), [[{ quantity: 1, unit: 'pacote' }]]);
 });
 
 test('preparo planejado direto e também usado numa receita', () => {
@@ -118,19 +124,32 @@ test('preparo planejado direto e também usado numa receita', () => {
   assert.deepEqual(use.dates, [SEG, QUA]);
 });
 
-test('ordem alfabética em português, sem quantidade; ingrediente repetido na receita conta uma vez', () => {
+test('ordem alfabética em português; ingrediente repetido na receita é um uso, com as quantidades somadas por unidade', () => {
   const r: RecipeLike = {
     id: 'r',
     name: 'R',
-    items: [ing('tomate', 1, 'unidade'), ing('ovo', 2, 'unidade'), ing('carne', 1, 'kg'), ing('oleo', null, 'a gosto'), ing('carne', 1, 'pacote')],
+    items: [
+      ing('tomate', 1, 'unidade'),
+      ing('ovo', 2, 'unidade'),
+      ing('carne', 1, 'kg'),
+      ing('oleo', null, 'a gosto'),
+      ing('carne', 1, 'pacote'),
+      ing('ovo', 1, 'unidade'),
+    ],
   };
   const items = shoppingItems([{ recipeId: 'r', date: null }], ctx([r]));
   assert.deepEqual(items.map((i) => i.name), ['Carne moída', 'Óleo', 'Ovo', 'Tomate']);
   assert.deepEqual(item(items, 'carne'), {
     ingredientId: 'carne',
     name: 'Carne moída',
-    uses: [{ recipeId: 'r', name: 'R', kind: null, planned: true, partOf: [], dates: [] }],
+    uses: [
+      { recipeId: 'r', name: 'R', kind: null, planned: true, partOf: [], dates: [], amounts: [{ quantity: 1, unit: 'kg' }, { quantity: 1, unit: 'pacote' }] },
+    ],
   });
+  assert.deepEqual(item(items, 'ovo').uses[0].amounts, [{ quantity: 3, unit: 'unidade' }]);
+  assert.equal(formatAmounts(item(items, 'carne').uses[0].amounts), '1 kg + 1 pacote');
+  assert.equal(formatAmounts(item(items, 'oleo').uses[0].amounts), 'a gosto');
+  assert.equal(formatAmounts([{ quantity: null, unit: null }]), '');
 });
 
 test('receita só com preparo não gera item vazio; ciclo e receita apagada não travam', () => {
@@ -177,14 +196,14 @@ test('preparo pronto planejado direto no dia: os ingredientes entram (ele vai se
   assert.deepEqual(readyPrepsUsed(planned, ctx(all), ready), []);
 });
 
-test('texto para compartilhar: só o que não tem em casa, sem quantidade, e os avulsos', () => {
+test('texto para compartilhar: só o que não tem em casa, avulsos misturados em ordem alfabética', () => {
   const items = shoppingItems([{ recipeId: 'lasanha', date: null }], ctx(all));
   const extras = [
     { id: 'e1', name: 'Detergente', quantity: 2, unit: 'unidade', checked: false },
     { id: 'e2', name: 'Esponja', quantity: null, unit: null, checked: true },
   ];
   const text = shoppingListText('Lista', items, new Set(['mussarela', 'carne']), extras);
-  assert.equal(text, 'Lista\n\n• Cebola\n• Massa de lasanha\n• Tomate\n\nOutros itens\n• Detergente 2 unidades');
+  assert.equal(text, 'Lista\n\n• Cebola\n• Detergente 2 unidades\n• Massa de lasanha\n• Tomate');
   assert.equal(shoppingListText('Lista', items, new Set(items.map((i) => i.ingredientId)), []), '');
   assert.equal(shoppingListText('Lista', [], new Set(), []), '');
 });
@@ -244,4 +263,18 @@ test('dados antigos: quem é usado como ingrediente (e não usa nenhum) vira pre
   assert.equal(inferKind(molho, all), 'PREP');
   assert.equal(inferKind(lasanha, all), 'RECIPE');
   assert.equal(inferKind(macarrao, all), 'RECIPE');
+});
+
+test('busca para sugestões: igual, começa com, palavra que começa, contém; com limite', () => {
+  const list = ['Pimenta-do-reino', 'Arroz integral', 'Farinha de arroz', 'Arroz', 'Carroça', 'Feijão'].map((name) => ({ name }));
+  assert.deepEqual(
+    searchByName(list, 'arroz', 10).map((i) => i.name),
+    ['Arroz', 'Arroz integral', 'Farinha de arroz'],
+  );
+  assert.deepEqual(searchByName(list, 'arr', 10).map((i) => i.name), ['Arroz', 'Arroz integral', 'Farinha de arroz', 'Carroça']);
+  assert.deepEqual(searchByName(list, 'arr', 2).map((i) => i.name), ['Arroz', 'Arroz integral']);
+  // Sem acento, maiúsculas ou hífen.
+  assert.deepEqual(searchByName(list, 'FEIJAO', 10).map((i) => i.name), ['Feijão']);
+  assert.deepEqual(searchByName(list, 'do reino', 10).map((i) => i.name), ['Pimenta-do-reino']);
+  assert.deepEqual(searchByName(list, '  ', 10), []);
 });

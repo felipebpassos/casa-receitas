@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref, type RefObject } from 'react';
 import {
   Animated,
   Easing,
@@ -8,13 +8,13 @@ import {
   PanResponder,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
   type GestureResponderEvent,
   type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -43,6 +43,15 @@ export function useSheet() {
     dismiss: () => close(() => (router.canGoBack() ? router.back() : router.replace('/'))),
   };
 }
+
+/**
+ * Rolagem do conteúdo da folha, para algo "grudar" no topo ao rolar (ex.: barra de formatação).
+ * `contentRef` é a referência para medir posições (`measureLayout`) no mesmo sistema de `scrollY`;
+ * `contentHeight` muda quando o conteúdo muda de tamanho (hora de medir de novo).
+ */
+type SheetScroll = { scrollY: Animated.Value; contentRef: RefObject<ViewInstance | null>; contentHeight: number };
+const SheetScrollContext = createContext<SheetScroll | null>(null);
+export const useSheetScroll = () => useContext(SheetScrollContext);
 
 /** Botão redondo do cabeçalho da folha (mesmo visual do fechar). */
 export function SheetButton({
@@ -156,6 +165,11 @@ export function Sheet({
   const [twinkle] = useState(() => new Animated.Value(0));
   const reducedMotion = useReducedMotion();
   const showIcon = !onBack && (!!icon || !!kind);
+  const [scrollY] = useState(() => new Animated.Value(0));
+  const contentRef = useRef<ViewInstance>(null);
+  const [contentHeight, setContentHeight] = useState(0);
+  const scroll = useMemo(() => ({ scrollY, contentRef, contentHeight }), [scrollY, contentHeight]);
+  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver }), [scrollY]);
 
   // Piscadinha: cresce e gira um pouco, volta com um balanço, espera e repete.
   useEffect(() => {
@@ -299,15 +313,22 @@ export function Sheet({
           </View>
           </View>
 
-          <ScrollView
+          <Animated.ScrollView
             ref={scrollRef}
             scrollEnabled={scrollEnabled}
             style={{ flex: 1 }}
-            contentContainerStyle={{ flexGrow: 1, padding: spacing.lg, paddingBottom: spacing.xl }}
+            contentContainerStyle={{ flexGrow: 1 }}
             keyboardShouldPersistTaps="handled"
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            onContentSizeChange={(_, h) => setContentHeight(h)}
           >
-            <Animated.View style={[{ flexGrow: 1, gap: spacing.lg }, stepStyle]}>{children}</Animated.View>
-          </ScrollView>
+            <View ref={contentRef} style={{ flexGrow: 1, padding: spacing.lg, paddingBottom: spacing.xl }}>
+              <SheetScrollContext.Provider value={scroll}>
+                <Animated.View style={[{ flexGrow: 1, gap: spacing.lg }, stepStyle]}>{children}</Animated.View>
+              </SheetScrollContext.Provider>
+            </View>
+          </Animated.ScrollView>
 
           {footer ? <View style={[s.footer, { paddingBottom: insets.bottom + spacing.md }]}>{footer}</View> : null}
           {overlay}
