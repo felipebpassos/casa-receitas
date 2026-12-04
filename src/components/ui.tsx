@@ -207,11 +207,19 @@ export function FieldError({ message }: { message?: string | null }) {
   );
 }
 
+/**
+ * Campo comum, não de login: sem sugestões de senhas ou dados salvos do navegador e do celular.
+ * Na web o react-native-web põe autocomplete="on" em todo campo que não diz o contrário.
+ * Só o e-mail e a senha da tela de entrar sobrescrevem (ver AccountView).
+ */
+export const NO_AUTOFILL = { autoComplete: 'off', importantForAutofill: 'no', textContentType: 'none' } as const;
+
 export function Input({ invalid, ...props }: TextInputProps & { invalid?: boolean }) {
   return (
     <TextInput
       placeholderTextColor={colors.muted}
       aria-invalid={invalid}
+      {...NO_AUTOFILL}
       {...props}
       style={[styles.input, invalid && styles.inputInvalid, props.style]}
     />
@@ -285,12 +293,9 @@ export function SearchBar({
         autoCorrect={false}
         autoFocus={autoFocus}
         autoCapitalize={autoCapitalize}
-        // Campo de busca, não de login: sem sugestões de e-mail/senha salvos do navegador ou do celular.
-        // Na web, inputMode "search" vira type="search", que o gerenciador de senhas ignora.
+        // Campo de busca, não de login: sem sugestões de e-mail/senha salvos (ver NO_AUTOFILL).
         inputMode="search"
-        autoComplete="off"
-        textContentType="none"
-        importantForAutofill="no"
+        {...NO_AUTOFILL}
         returnKeyType="search"
         onSubmitEditing={onSubmit}
       />

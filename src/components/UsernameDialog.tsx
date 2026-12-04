@@ -32,7 +32,7 @@ export function UsernameInput({ value, onChangeText, invalid, onSubmitEditing, a
         autoCapitalize="none"
         autoCorrect={false}
         spellCheck={false}
-        autoComplete="username"
+        // Sem autoComplete "username": aqui é o apelido público, não o login (o login é o e-mail).
         maxLength={20}
         invalid={invalid}
         onSubmitEditing={onSubmitEditing}

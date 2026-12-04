@@ -34,7 +34,7 @@ import { normalizeSearch } from "@/lib/shopping";
 import type { Ingredient, Recipe, RecipeKind } from "@/lib/types";
 import { KIND } from "./RecipeKind";
 import { colors, fonts, radius, spacing } from "./theme";
-import { Chip, Field, Input, styles } from "./ui";
+import { Chip, Field, Input, NO_AUTOFILL, styles } from "./ui";
 
 // Perguntas guiadas do "Com IA", dentro da folha de /recipe/import.
 
@@ -621,6 +621,7 @@ function IngredientField({
             onSubmitEditing={() => q && add(suggestions[0])}
             editable={!limit}
             maxLength={60}
+            {...NO_AUTOFILL}
             style={s.searchInput}
           />
         </View>

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Image, Platform, ScrollView, Text, View } from 'react-native';
 import { ProfileView } from '@/components/ProfileView';
 import { colors, spacing } from '@/components/theme';
@@ -74,6 +74,21 @@ export function AccountView({ onDone, topInset }: { onDone?: () => void; topInse
       {userId ? <ProfileView topInset={topInset} /> : <SignInForm onSignedIn={afterSignIn} onSignedUp={setWelcomeName} />}
       {welcome}
     </>
+  );
+}
+
+/**
+ * Na web, e-mail e senha ficam num <form> só deles. Sem isso o navegador junta todos os campos soltos
+ * da página num formulário só e oferece as senhas salvas em qualquer campo do app (ex.: a busca do caderno).
+ * `display: contents` mantém o layout (os campos seguem no espaçamento da tela). O envio continua pelo botão
+ * e pelo "ir" do teclado; o submit do form só é bloqueado, para não recarregar a página.
+ */
+function CredentialsForm({ children }: { children: ReactNode }) {
+  if (Platform.OS !== 'web') return <>{children}</>;
+  return (
+    <form onSubmit={(e) => e.preventDefault()} style={{ display: 'contents' }}>
+      {children}
+    </form>
   );
 }
 
@@ -178,34 +193,39 @@ function SignInForm({ onSignedIn, onSignedUp }: { onSignedIn: () => void; onSign
           />
         </Field>
       )}
-      <Field label="E-mail" error={errors.email}>
-        <Input
-          value={email}
-          // Sempre minúsculo, mesmo que o teclado comece com maiúscula.
-          onChangeText={(t) => setEmail(t.toLowerCase())}
-          placeholder="seu@email.com"
-          keyboardType="email-address"
-          inputMode="email"
-          textContentType="emailAddress"
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          autoComplete="email"
-          invalid={!!errors.email}
-        />
-      </Field>
-      <Field label="Senha" error={errors.password}>
-        <PasswordInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Mínimo de 6 caracteres"
-          autoCapitalize="none"
-          autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-          invalid={!!errors.password}
-          onSubmitEditing={submit}
-          returnKeyType="go"
-        />
-      </Field>
+      <CredentialsForm>
+        <Field label="E-mail" error={errors.email}>
+          <Input
+            value={email}
+            // Sempre minúsculo, mesmo que o teclado comece com maiúscula.
+            onChangeText={(t) => setEmail(t.toLowerCase())}
+            placeholder="seu@email.com"
+            keyboardType="email-address"
+            inputMode="email"
+            textContentType="emailAddress"
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            autoComplete="email"
+            importantForAutofill="yes"
+            invalid={!!errors.email}
+          />
+        </Field>
+        <Field label="Senha" error={errors.password}>
+          <PasswordInput
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Mínimo de 6 caracteres"
+            autoCapitalize="none"
+            autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+            textContentType={mode === 'signin' ? 'password' : 'newPassword'}
+            importantForAutofill="yes"
+            invalid={!!errors.password}
+            onSubmitEditing={submit}
+            returnKeyType="go"
+          />
+        </Field>
+      </CredentialsForm>
 
       <Button title={mode === 'signin' ? 'Entrar' : 'Criar conta'} onPress={submit} loading={loading} disabled={googleLoading} />
 
