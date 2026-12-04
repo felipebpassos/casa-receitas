@@ -209,9 +209,6 @@ export function PantryView({
   // Campo logo abaixo das abas: os resultados aparecem embaixo dele, no lugar da estante.
   const header = (
     <View style={local.header}>
-      <Text style={local.title} accessibilityRole="header">
-        O que você tem em casa?
-      </Text>
       <Segmented<Tab>
         value={tab}
         onChange={setTab}
@@ -265,7 +262,7 @@ export function PantryView({
           </View>
         );
       case 'starter':
-        return <StarterCard names={starter.map((i) => i.name)} onStart={addStarter} />;
+        return <StarterCard onStart={addStarter} />;
       case 'empty':
         return <Text style={[styles.muted, local.empty]}>{row.text}</Text>;
     }
@@ -394,26 +391,21 @@ function PickRow({ row, query, onPress }: { row: PickRowData; query: string; onP
 }
 
 /** Despensa vazia: marca de uma vez o que quase toda cozinha tem. */
-function StarterCard({ names, onStart }: { names: string[]; onStart: () => void }) {
-  const preview = names.slice(0, 7).map((n, i) => (i ? n.toLowerCase() : n));
-  const rest = names.length - preview.length;
+function StarterCard({ onStart }: { onStart: () => void }) {
   return (
     <View style={[styles.card, local.starter]}>
       <Text style={local.starterEmoji} accessibilityElementsHidden importantForAccessibility="no">
         🧺
       </Text>
       <Text style={styles.emptyTitle}>Sua despensa está vazia</Text>
-      <Text style={styles.emptySubtitle}>Comece com o básico que quase toda cozinha tem e ajuste depois.</Text>
-      <Text style={[styles.muted, { textAlign: 'center' }]}>{`${preview.join(', ')}${rest > 0 ? ` e mais ${rest}` : ''}.`}</Text>
-      <Button title="Começar com o básico" icon="checkmark-done-outline" onPress={onStart} style={{ alignSelf: 'stretch', marginTop: spacing.sm }} />
-      <Text style={[styles.muted, { textAlign: 'center' }]}>{`Ou toque em “${ADD_LABEL}” para escolher um por um.`}</Text>
+      <Text style={styles.emptySubtitle}>Adicione os ingredientes que já tem em casa ou clique abaixo para começar com os ingredientes mais comuns.</Text>
+      <Button title="Começar com o básico" icon="sparkles" onPress={onStart} style={{ alignSelf: 'stretch', marginTop: spacing.sm }} />
     </View>
   );
 }
 
 const local = StyleSheet.create({
   header: { padding: spacing.lg, gap: spacing.md },
-  title: { fontFamily: fonts.serifSemiBold, fontSize: 20, color: colors.text },
   section: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
   emojiWrap: { width: 30, height: 30, borderRadius: radius.pill, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 16 },
