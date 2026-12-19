@@ -10,7 +10,7 @@ import { shoppingItems } from '@/lib/shopping';
 import type { Recipe, RecipeKind } from '@/lib/types';
 
 /**
- * Card de receita/preparo das listas. `author` nulo = sua ("Minha").
+ * Card de receita/preparo das listas. `author` nulo = sua (sem linha de autoria).
  * `showAuthor = false` esconde a autoria (ex.: no perfil de quem criou).
  */
 export function RecipeListItem({
@@ -43,7 +43,7 @@ export function RecipeListItem({
         </Text>
         <View style={[styles.row, { gap: spacing.md }]}>
           <Meta icon="cart-outline" text={`${itemCount} ingrediente${itemCount === 1 ? '' : 's'}`} />
-          {showAuthor && <Meta icon="person-outline" text={author ? `por ${author}` : 'Minha'} shrink />}
+          {showAuthor && author && <Meta icon="person-outline" text={`por ${author}`} shrink />}
         </View>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.muted} />

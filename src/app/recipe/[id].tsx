@@ -362,13 +362,13 @@ function recipeShareText(recipe: Recipe, ctx: NeedsContext, link: string | null)
 }
 
 /**
- * Autoria embaixo do título: "Criado por fulano" ("Criado por mim" nas próprias).
+ * Autoria embaixo do título: "Criada por fulano" ("Criada por mim" nas próprias).
  * O nome de outra pessoa abre o perfil público.
  */
 function RecipeMeta({ author, authorId }: { author: string | null; authorId: string | null }) {
   return (
     <Text style={local.metaText} numberOfLines={2}>
-      Criado por{' '}
+      Criada por{' '}
       {author && authorId ? (
         // Só o nome tem cara de link.
         <Text

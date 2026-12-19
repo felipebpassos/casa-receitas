@@ -110,7 +110,7 @@ export async function getPublicProfile(userId: string): Promise<PublicProfile | 
 }
 
 /**
- * Autor da receita original de uma cópia salva (id e usuário atual), para o link "Criado por".
+ * Autor da receita original de uma cópia salva (id e usuário atual), para o link "Criada por".
  * null se a original não estiver mais acessível (excluída ou deixou de ser pública).
  */
 export async function getOriginAuthor(originRecipeId: string): Promise<{ id: string; username: string | null } | null> {
