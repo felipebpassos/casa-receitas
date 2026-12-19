@@ -1363,7 +1363,13 @@
   },
   {
     "id": "35cc4c28-3f4e-4ab5-a87f-9ea2a3f3fcc2",
-    "name": "Tortilha",
+    "name": "Tortilha de trigo (Rap10)",
+    "unit": "unidade",
+    "category": "grains"
+  },
+  {
+    "id": "c9888e78-c017-4a3a-9a5f-da98e83de646",
+    "name": "Tortilha de milho",
     "unit": "unidade",
     "category": "grains"
   },

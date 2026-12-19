@@ -8,6 +8,7 @@
  */
 export const renames = {
   'Páprica': 'Páprica doce',
+  'Tortilha': 'Tortilha de trigo (Rap10)',
 };
 
 export default {
@@ -77,7 +78,7 @@ export default {
     ['Cevadinha', 'g'], ['Milho para pipoca', 'g'], ['Farinha de arroz', 'g'], ['Farinha de amêndoas', 'g'],
     ['Farinha de milho', 'g'], ['Fécula de batata', 'g'], ['Massa folhada', 'pacote'], ['Massa filo', 'pacote'],
     ['Espaguete', 'g'], ['Penne', 'g'], ['Nhoque', 'g'], ['Macarrão de arroz', 'g'], ['Macarrão para yakissoba', 'g'],
-    ['Tortilha', 'unidade'], ['Pão italiano', 'unidade'],
+    ['Tortilha de trigo (Rap10)', 'unidade'], ['Tortilha de milho', 'unidade'], ['Pão italiano', 'unidade'],
   ],
 
   // Laticínios, leites vegetais e cremes
