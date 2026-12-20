@@ -385,10 +385,9 @@ export function BottomBar({ children }: { children: ReactNode }) {
   return <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>{children}</View>;
 }
 
-/** `tint`: cor quando marcado (padrão: verde de "feito"). */
-export function Checkbox({ checked, tint }: { checked: boolean; tint?: string }) {
+export function Checkbox({ checked }: { checked: boolean }) {
   return (
-    <View style={[styles.checkbox, checked && styles.checkboxChecked, checked && !!tint && { backgroundColor: tint, borderColor: tint }]}>
+    <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
       {checked && <Ionicons name="checkmark" size={16} color={colors.onPrimary} />}
     </View>
   );

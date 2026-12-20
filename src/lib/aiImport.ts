@@ -31,6 +31,11 @@ export type IdeaOptions = {
   pantry: string[];
   /** Nomes dos preparos da pessoa escolhidos (só em receitas). */
   preps: string[];
+  /**
+   * "Usar o que tenho": `pantry` e `preps` são a despensa (o que tem), não o que a pessoa escolheu usar.
+   * Na receita específica, a IA aproveita o que combinar com o prato.
+   */
+  home?: boolean;
   /** Detalhes ("Tenho em mente") ou o que a pessoa procura ("Quero ideias"), em texto livre. */
   notes: string;
   time: AiTime | null;

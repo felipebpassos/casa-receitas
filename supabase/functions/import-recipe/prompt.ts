@@ -47,6 +47,11 @@ export type IdeaOptions = {
   dish: string;
   pantry: string[];
   pantryOnly: boolean;
+  /**
+   * "Usar o que tenho": `pantry` e `preps` são a despensa da pessoa (o que tem), não o que ela escolheu usar.
+   * No "dish", a IA aproveita o que combinar com o prato, sem obrigação de usar tudo.
+   */
+  home: boolean;
   /** Nomes de preparos já salvos pela pessoa (só em receitas). */
   preps: string[];
   /** Detalhes do prato ("dish") ou o que a pessoa procura ("suggest"), em texto livre. */
@@ -229,6 +234,23 @@ function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
   // "Tenho em mente": o prato já está definido; o que a pessoa escolheu entra nele.
   const dish = idea.goal === 'dish';
   if (idea.notes) lines.push(`${dish ? 'DETALHES PEDIDOS' : 'O QUE A PESSOA PROCURA'}: ${idea.notes}`);
+  // "Usar o que tenho" com o prato definido: a despensa só orienta, o prato pedido vem primeiro.
+  if (dish && idea.home) {
+    if (idea.pantry.length) {
+      lines.push(`O QUE A PESSOA TEM EM CASA: ${idea.pantry.join('; ')}`);
+      lines.push(
+        `- Dê preferência ao que ela já tem: quando houver mais de uma opção de ingrediente (ex.: um tipo de queijo, de carne ou de legume), escolha a que ela tem. Não descaracterize ${kind === 'PREP' ? 'o preparo pedido' : 'o prato pedido'} e não é preciso usar todos.`,
+      );
+    }
+    if (kind === 'RECIPE' && idea.preps.length) {
+      lines.push(`PREPAROS PRONTOS DA PESSOA: ${idea.preps.join('; ')}`);
+      lines.push(
+        '- Se algum destes preparos servir no prato, use-o pronto: liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto. Não force um preparo que não combine.',
+      );
+    }
+    lines.push(...optionLines(idea, false));
+    return lines;
+  }
   if (idea.pantry.length && dish) {
     lines.push(`INGREDIENTES QUE A PESSOA QUER USAR: ${idea.pantry.join('; ')}`);
     lines.push(`- Inclua todos esses ingredientes, junto com o que mais ${kind === 'PREP' ? 'o preparo' : 'o prato'} precisar.`);
@@ -484,6 +506,8 @@ export function parseIdea(raw: unknown): IdeaOptions | null {
     dish: str(r.dish, 200),
     pantry,
     pantryOnly: r.pantryOnly === true && pantry.length > 0,
+    // Apps antigos não mandam: no "dish", os ingredientes seguem como "quero usar todos".
+    home: r.home === true && (pantry.length > 0 || preps.length > 0),
     preps,
     notes: str(r.notes, 300),
     time,

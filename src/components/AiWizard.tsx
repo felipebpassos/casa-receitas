@@ -31,7 +31,7 @@ import { PLATFORM_LABEL, parseSource } from "@/lib/source";
 import type { RecipeKind } from "@/lib/types";
 import { KIND } from "./RecipeKind";
 import { colors, fonts, radius, spacing } from "./theme";
-import { Checkbox, Chip, Field, Input, styles } from "./ui";
+import { Chip, Field, Input, styles } from "./ui";
 
 // Perguntas guiadas do "Com IA", dentro da folha de /recipe/import.
 
@@ -423,8 +423,8 @@ export function DetailsStep({
   kind: RecipeKind;
   text: string;
   onText: (v: string) => void;
-  /** "Quero ideias" com algo na despensa: o checkbox para as ideias se basearem nela. */
-  pantry?: PantryOption | null;
+  /** Com algo na despensa: a tag "Usar o que tenho" (a IA usa o que tem). */
+  pantry?: HomeOption | null;
   time: AiTime | null;
   onTime: (v: AiTime | null) => void;
   difficulty: AiDifficulty;
@@ -456,7 +456,6 @@ export function DetailsStep({
       {dishInput && dishInput.mode !== "request" && (
         <DishInputHint input={dishInput} kind={kind} />
       )}
-      {!dish && pantry && <PantryCheck {...pantry} />}
       <Field label="Tempo">
         <ChoiceChips options={TIMES} value={time} onChange={onTime} label="Tempo" />
       </Field>
@@ -473,87 +472,15 @@ export function DetailsStep({
 
       <View style={styles.separator} />
       <Field label="Preferências" optional>
-        <PreferenceChips diets={diets} onDiets={onDiets} extras={extras} onExtras={onExtras} />
+        <PreferenceChips
+          diets={diets}
+          onDiets={onDiets}
+          extras={extras}
+          onExtras={onExtras}
+          home={pantry}
+        />
       </Field>
     </>
-  );
-}
-
-/** O que tem na despensa, para o checkbox do "Quero ideias". */
-export type PantryOption = {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  /** Nomes do que tem em casa: ingredientes e, em receitas, preparos prontos. */
-  ingredients: string[];
-  preps: string[];
-};
-
-/**
- * "Se basear com o que tenho em casa": as ideias partem da despensa (a IA pode incluir algum item que falte).
- * "ver despensa" mostra ali mesmo o que tem, sem sair do wizard.
- */
-function PantryCheck({ checked, onChange, ingredients, preps }: PantryOption) {
-  const tint = useTint();
-  const [open, setOpen] = useState(false);
-  const press = usePressScale();
-  const toggle = () => {
-    haptic.tap();
-    onChange(!checked);
-  };
-  const summary = [
-    ingredients.length && `${ingredients.length} ${ingredients.length === 1 ? "ingrediente" : "ingredientes"}`,
-    preps.length && `${preps.length} ${preps.length === 1 ? "preparo pronto" : "preparos prontos"}`,
-  ]
-    .filter(Boolean)
-    .join(" e ");
-  return (
-    <Animated.View
-      style={[
-        s.pantry,
-        checked && { borderColor: tint.color, backgroundColor: tint.background },
-        { transform: [{ scale: press.scale }] },
-      ]}
-    >
-      <Pressable
-        onPress={toggle}
-        onPressIn={press.onPressIn}
-        onPressOut={press.onPressOut}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
-        accessibilityLabel={`Se basear com o que tenho em casa. ${summary} na despensa`}
-        style={s.pantryHead}
-      >
-        <Checkbox checked={checked} tint={tint.color} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={s.pantryTitle}>Se basear com o que tenho em casa</Text>
-          <Text style={s.choiceText}>{`${summary} na despensa`}</Text>
-        </View>
-      </Pressable>
-      {/* Mostra ali mesmo o que tem, sem sair do wizard. */}
-      <Pressable
-        onPress={() => setOpen((v) => !v)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={8}
-        style={({ pressed }) => [s.pantryLink, pressed && { opacity: 0.6 }]}
-      >
-        <Text style={[s.link, { color: tint.color }]}>{open ? "Esconder despensa" : "Ver despensa"}</Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={14} color={tint.color} />
-      </Pressable>
-      {open && (
-        <Rise>
-          <View style={s.pantryList}>
-            {ingredients.length > 0 && <Text style={s.choiceText}>{ingredients.join(" · ")}</Text>}
-            {preps.length > 0 && (
-              <View style={[styles.row, { alignItems: "flex-start", gap: spacing.xs }]}>
-                <Ionicons name={KIND.PREP.icon} size={14} color={KIND.PREP.color} style={{ marginTop: 2 }} />
-                <Text style={[s.choiceText, { flex: 1 }]}>{preps.join(" · ")}</Text>
-              </View>
-            )}
-          </View>
-        </Rise>
-      )}
-    </Animated.View>
   );
 }
 
@@ -756,17 +683,22 @@ function ChoiceChips<T extends string | null>({
   );
 }
 
-/** Preferências (marca quantas quiser): primeiro as dietas, depois as práticas. */
+/** "Usar o que tenho" (com algo na despensa): a IA usa o que tem. */
+export type HomeOption = { checked: boolean; onChange: (v: boolean) => void };
+
+/** Preferências (marca quantas quiser): "Usar o que tenho" (se houver), depois as dietas e as práticas. */
 function PreferenceChips({
   diets,
   onDiets,
   extras,
   onExtras,
+  home,
 }: {
   diets: AiDiet[];
   onDiets: (v: AiDiet[]) => void;
   extras: AiExtra[];
   onExtras: (v: AiExtra[]) => void;
+  home?: HomeOption | null;
 }) {
   const tint = useTint();
   const toggleDiet = (d: AiDiet) => {
@@ -784,6 +716,14 @@ function PreferenceChips({
     onExtras(extras.includes(e) ? extras.filter((x) => x !== e) : [...extras, e]);
   return (
     <View style={s.chips}>
+      {home && (
+        <Chip
+          label="Usar o que tenho"
+          selected={home.checked}
+          onPress={() => home.onChange(!home.checked)}
+          tint={tint.color}
+        />
+      )}
       {DIETS.map((d) => (
         <Chip
           key={d.value}
@@ -971,28 +911,6 @@ const s = StyleSheet.create({
     color: colors.text,
   },
   choiceText: { fontSize: 13, lineHeight: 18, color: colors.muted },
-  // Card da despensa (Quero ideias): mesmo formato dos cards de opção; marcado, fica na cor do tipo.
-  pantry: {
-    padding: spacing.md,
-    gap: spacing.xs,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  pantryHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  pantryTitle: { fontSize: 15, fontWeight: "600", color: colors.text },
-  // Alinhado ao texto (depois do checkbox, de 24).
-  pantryLink: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginLeft: 24 + spacing.md },
-  link: { fontSize: 13, fontWeight: "700" },
-  pantryList: {
-    gap: spacing.sm,
-    marginLeft: 24 + spacing.md,
-    marginTop: spacing.xs,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   // Escala (Dificuldade, Orçamento): área de toque alta, trilho fino no meio.
   scale: { height: 40, justifyContent: "center" },

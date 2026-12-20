@@ -151,7 +151,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   // Valem para as próximas ideias e para a receita da ideia escolhida.
   const [adjustment, setAdjustment] = useState("");
   const [adjustments, setAdjustments] = useState<string[]>([]);
-  // "Se basear com o que tenho em casa" (só no "Quero ideias").
+  // Tag "Usar o que tenho" das preferências (receita específica e "Quero ideias").
   const pantry = usePantry();
   const [usePantryItems, setUsePantryItems] = useState(false);
 
@@ -169,8 +169,8 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     return { ingredients, preps };
   }, [data.catalog, data.recipes, pantry.ingredients, pantry.preps, kind]);
   const hasHome = home.ingredients.length + home.preps.length > 0;
-  // Despensa esvaziada (em outra tela) desliga o checkbox.
-  const withPantry = suggest && usePantryItems && hasHome;
+  // Despensa esvaziada (em outra tela) desliga a tag.
+  const withPantry = usePantryItems && hasHome;
 
   const steps = stepsFor(goal);
   const step = steps[index] ?? "goal";
@@ -196,9 +196,11 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   ): IdeaOptions => ({
     goal: suggest ? "suggest" : "dish",
     dish: dishName,
-    // Só no "Quero ideias" com o checkbox: o que tem em casa (a IA pode incluir algum item que falte).
+    // "Usar o que tenho": o que tem na despensa. Nas ideias, elas partem dela (pode faltar algum item);
+    // na receita específica, a IA aproveita o que combinar com o prato.
     pantry: withPantry ? pantryForAi(home.ingredients) : [],
     preps: withPantry ? home.preps.slice(0, MAX_AI_PREPS).map((p) => p.name) : [],
+    home: withPantry,
     // No "Tenho em mente" os detalhes vão junto com o nome do prato.
     notes: suggest ? withAdjustments(notes, applied, MAX_NOTES) : "",
     time,
@@ -408,13 +410,8 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
                 extras={extras}
                 onExtras={setExtras}
                 pantry={
-                  suggest && hasHome
-                    ? {
-                        checked: usePantryItems,
-                        onChange: setUsePantryItems,
-                        ingredients: home.ingredients.map((i) => i.name),
-                        preps: home.preps.map((p) => p.name),
-                      }
+                  hasHome
+                    ? { checked: usePantryItems, onChange: setUsePantryItems }
                     : null
                 }
               />
