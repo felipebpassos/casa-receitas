@@ -45,9 +45,19 @@ export type IdeaOptions = {
   extras: AiExtra[];
 };
 
-export type RecipeIdea = { name: string; description: string; minutes: number };
+/** Ideia sugerida. `kind`: o que a IA escolheu (servidores antigos não mandam). */
+export type RecipeIdea = { name: string; description: string; minutes: number; kind?: RecipeKind };
 
-export type AiImportInput = { mode: 'social' | 'idea'; kind: RecipeKind; url?: string; text?: string; idea?: IdeaOptions };
+/** Tipo pedido à IA: definido, ou "AUTO" (a IA decide se é receita ou preparo e devolve no resultado). */
+export type AiKind = RecipeKind | 'AUTO';
+
+export type AiImportInput = { mode: 'social' | 'idea'; kind: AiKind; url?: string; text?: string; idea?: IdeaOptions };
+
+/** Tipo final do que a IA gerou: o que ela devolveu ou, sem isso, o pedido (no "AUTO", receita). */
+export function resolvedKind(returned: RecipeKind | undefined, requested: AiKind): RecipeKind {
+  if (returned === 'PREP' || returned === 'RECIPE') return returned;
+  return requested === 'PREP' ? 'PREP' : 'RECIPE';
+}
 
 /** O post não trouxe texto suficiente: a pessoa precisa colar a legenda. */
 export class NeedsTextError extends UserFacingError {
@@ -99,7 +109,7 @@ export async function importRecipe(input: AiImportInput): Promise<{ recipe: AiRe
 }
 
 /** 3 ideias de pratos para o "Quero ideias" (não gasta a cota do mês). */
-export async function suggestRecipes(kind: RecipeKind, idea: IdeaOptions, exclude: string[] = []): Promise<RecipeIdea[]> {
+export async function suggestRecipes(kind: AiKind, idea: IdeaOptions, exclude: string[] = []): Promise<RecipeIdea[]> {
   const data = await invoke<{ ideas: RecipeIdea[] }>({ mode: 'suggest', kind, idea, exclude });
   return data.ideas ?? [];
 }

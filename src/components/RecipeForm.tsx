@@ -27,7 +27,7 @@ import { RichTextField } from './RichTextField';
 import { SaveCelebration } from './SaveCelebration';
 import { colors, spacing } from './theme';
 import { toast } from './Toast';
-import { Button, ChipSelect, Field, FieldError, IconButton, Input, styles, Toggle } from './ui';
+import { Button, ChipSelect, Field, FieldError, IconButton, Input, Segmented, styles, Toggle } from './ui';
 import { Sheet, useSheet } from './Sheet';
 
 
@@ -81,8 +81,8 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   const data = useData();
   const isEdit = !!existing;
   const isCopy = !!existing?.originRecipeId;
-  // O tipo vem do "+" ao criar e não muda depois.
-  const [kind] = useState<RecipeKind>(() => existing?.kind ?? draft?.kind ?? initialKind ?? 'RECIPE');
+  // O tipo vem do "+" (manual) ou da IA (rascunho). Só o rascunho da IA pode trocar, no resumo.
+  const [kind, setKind] = useState<RecipeKind>(() => existing?.kind ?? draft?.kind ?? initialKind ?? 'RECIPE');
   const meta = KIND[kind];
   const isPrep = kind === 'PREP';
 
@@ -154,7 +154,8 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
     const applied = [...adjustments, cleanAdjustment(adjustment)].filter(Boolean);
     setRegenerating(true);
     try {
-      const { recipe, usage } = await importRecipe(adjustRequest(request, applied));
+      // Gera de novo no tipo escolhido no resumo (que pode ter sido trocado).
+      const { recipe, usage } = await importRecipe(adjustRequest({ ...request, kind }, applied));
       quota.setQuota(usage);
       applyDraft(toImportDraft(recipe, data.catalog, kind, requestPreps(request, data.recipes)));
       setAdjustments(applied);
@@ -271,9 +272,10 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
     }
   };
 
-  /** Preparo antigo que ainda usa outro preparo: precisa tirar antes de salvar. */
+  /** Preparo que usa outro preparo (antigo, ou rascunho da IA trocado para Preparo): precisa tirar antes de salvar. */
+  const nestedPrepRow = rows.find((r) => r.subRecipeId);
   const nestedPrep = () => {
-    const nested = isPrep ? rows.find((r) => r.subRecipeId) : undefined;
+    const nested = isPrep ? nestedPrepRow : undefined;
     if (nested) complain('Preparos levam só ingredientes', `Remova "${nested.name}" para salvar.`);
     return !!nested;
   };
@@ -668,6 +670,25 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
                 ? `A IA montou ${meta.the}. Confira e toque em "Editar" no que quiser mudar antes de cadastrar.`
                 : 'Confira como vai ficar. Dá para editar depois, quando quiser.'}
             </Text>
+            {/* A IA escolheu o tipo: dá para trocar antes de cadastrar. */}
+            {draft && (
+              <Field
+                label="Cadastrar como"
+                hint={nestedPrepRow && isPrep ? `Preparos não levam outros preparos: tire "${nestedPrepRow.name}" dos ingredientes.` : undefined}
+              >
+                <Segmented<RecipeKind>
+                  value={kind}
+                  onChange={(k) => {
+                    haptic.tap();
+                    setKind(k);
+                  }}
+                  options={[
+                    { value: 'RECIPE', label: KIND.RECIPE.label, icon: KIND.RECIPE.icon },
+                    { value: 'PREP', label: KIND.PREP.label, icon: KIND.PREP.icon },
+                  ]}
+                />
+              </Field>
+            )}
             {unmatched.length > 0 && (
               <View style={[styles.card, { gap: spacing.sm, borderColor: colors.warning, backgroundColor: colors.warningLight }]}>
                 <View style={styles.row}>

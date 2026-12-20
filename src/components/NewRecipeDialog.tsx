@@ -4,19 +4,27 @@ import { Animated, Modal, Platform, Pressable, StyleSheet, Text, View } from 're
 import { useData } from '@/context/DataProvider';
 import { getAiQuota, quotaText, type AiQuota } from '@/lib/aiImport';
 import type { RecipeKind } from '@/lib/types';
+import type { Goal } from './AiWizard';
 import { KIND, KindIcon } from './RecipeKind';
 import { colors, fonts, radius, spacing } from './theme';
 import { Button } from './ui';
 
 const useNativeDriver = Platform.OS !== 'web';
 
-/** Como criar: com IA (ideia/texto), importando de rede social ou preenchendo à mão. */
-export type CreateMethod = 'ai' | 'social' | 'manual';
+/**
+ * O que foi escolhido no "+":
+ * - manual: o tipo (Receita ou Preparo) é escolhido aqui.
+ * - ai: receita específica ou ideias; a IA decide se é receita ou preparo (dá para trocar no resumo).
+ * - social: importar de rede social (a IA também decide o tipo).
+ */
+export type NewRecipeChoice = { method: 'manual'; kind: RecipeKind } | { method: 'ai'; goal: Goal } | { method: 'social' };
+
+type Step = 'method' | 'ai' | 'manual';
 
 /**
- * "+" do caderno, em duas etapas no mesmo card:
- * 1. O que criar (Receita ou Preparo).
- * 2. Como criar (IA, rede social ou manual).
+ * "+" do caderno, em etapas no mesmo card:
+ * 1. Como criar: com IA, importando das redes ou manualmente.
+ * 2. Com IA: receita específica ou ideias. Manualmente: Receita ou Preparo. Importar já segue direto.
  */
 export function NewRecipeDialog({
   visible,
@@ -25,17 +33,20 @@ export function NewRecipeDialog({
 }: {
   visible: boolean;
   onClose: () => void;
-  onSelect: (kind: RecipeKind, method: CreateMethod) => void;
+  onSelect: (choice: NewRecipeChoice) => void;
 }) {
   if (!visible) return null;
   return <DialogCard onClose={onClose} onSelect={onSelect} />;
 }
 
-function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (kind: RecipeKind, method: CreateMethod) => void }) {
+/** Cor da marca (a mesma da Receita) nas opções que ainda não têm tipo. */
+const BRAND = { color: KIND.RECIPE.color, background: KIND.RECIPE.background };
+
+function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (choice: NewRecipeChoice) => void }) {
   const { isGuest } = useData();
   const [anim] = useState(() => new Animated.Value(0));
   const [stepAnim] = useState(() => new Animated.Value(1));
-  const [kind, setKind] = useState<RecipeKind | null>(null);
+  const [step, setStep] = useState<Step>('method');
   const [quota, setQuota] = useState<AiQuota | null>(null);
 
   useEffect(() => {
@@ -54,18 +65,17 @@ function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (kin
     };
   }, [isGuest]);
 
-  const goTo = (next: RecipeKind | null) => {
+  const goTo = (next: Step) => {
     stepAnim.setValue(0);
-    setKind(next);
+    setStep(next);
     Animated.timing(stepAnim, { toValue: 1, duration: 200, useNativeDriver }).start();
   };
 
-  const aiNote = isGuest ? 'Entre na sua conta para usar.' : quota ? quotaText(quota) : null;
-  const back = kind ? () => goTo(null) : onClose;
-  // Cores e textos seguem o que foi escolhido na etapa 1.
-  const k = kind ? KIND[kind] : KIND.RECIPE;
-  const theOne = k.the;
-  const one = k.one;
+  const loginNote = 'Entre na sua conta para usar.';
+  const aiNote = isGuest ? loginNote : quota ? quotaText(quota) : null;
+  const back = step === 'method' ? onClose : () => goTo('method');
+  // Sem conta, IA e importação levam direto para entrar (a tela que abre cuida disso).
+  const chooseAi = () => (isGuest ? onSelect({ method: 'ai', goal: 'dish' }) : goTo('ai'));
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={back} statusBarTranslucent>
@@ -79,10 +89,59 @@ function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (kin
             style={{
               gap: spacing.md,
               opacity: stepAnim,
-              transform: [{ translateX: stepAnim.interpolate({ inputRange: [0, 1], outputRange: [kind ? 24 : -24, 0] }) }],
+              transform: [{ translateX: stepAnim.interpolate({ inputRange: [0, 1], outputRange: [step === 'method' ? -24 : 24, 0] }) }],
             }}
           >
-            {!kind ? (
+            {step === 'method' && (
+              <>
+                {/* Sem título: as próprias opções já dizem o que fazer. */}
+                <Option
+                  icon={<MethodIcon name="sparkles" {...BRAND} />}
+                  title="Criar com IA"
+                  text="Peça uma receita específica ou ideias, e a IA monta para você revisar."
+                  extra={aiNote}
+                  {...BRAND}
+                  onPress={chooseAi}
+                />
+                <Option
+                  icon={<MethodIcon name="create-outline" {...BRAND} />}
+                  title="Criar manualmente"
+                  text="Preencha você mesmo os ingredientes e o modo de preparo."
+                  {...BRAND}
+                  onPress={() => goTo('manual')}
+                />
+                <Option
+                  icon={<MethodIcon name="share-social" {...BRAND} />}
+                  title="Importar das redes"
+                  text="Compartilhe uma receita do YouTube, TikTok ou Instagram."
+                  extra={isGuest ? loginNote : 'Usa a cota da IA.'}
+                  {...BRAND}
+                  onPress={() => onSelect({ method: 'social' })}
+                />
+                <Button title="Cancelar" variant="ghost" onPress={onClose} />
+              </>
+            )}
+            {step === 'ai' && (
+              <>
+                <Option
+                  icon={<MethodIcon name={KIND.RECIPE.icon} {...BRAND} />}
+                  title="Quero uma receita específica"
+                  text="Você diz qual, e a IA cria pra você."
+                  {...BRAND}
+                  onPress={() => onSelect({ method: 'ai', goal: 'dish' })}
+                />
+                <Option
+                  icon={<MethodIcon name="bulb-outline" {...BRAND} />}
+                  title="Quero ideias"
+                  text="À procura de inspiração? A IA sugere 3 opções."
+                  {...BRAND}
+                  onPress={() => onSelect({ method: 'ai', goal: 'suggest' })}
+                />
+                {!!aiNote && <Text style={[s.note, { color: BRAND.color }]}>{aiNote}</Text>}
+                <Button title="Voltar" icon="arrow-back" variant="ghost" onPress={() => goTo('method')} />
+              </>
+            )}
+            {step === 'manual' && (
               <>
                 <Text style={s.title}>O que deseja criar?</Text>
                 {(['RECIPE', 'PREP'] as const).map((k) => (
@@ -94,41 +153,10 @@ function DialogCard({ onClose, onSelect }: { onClose: () => void; onSelect: (kin
                     extra={KIND[k].examples}
                     color={KIND[k].color}
                     background={KIND[k].background}
-                    onPress={() => goTo(k)}
+                    onPress={() => onSelect({ method: 'manual', kind: k })}
                   />
                 ))}
-                <Button title="Cancelar" variant="ghost" onPress={onClose} />
-              </>
-            ) : (
-              <>
-                {/* Sem título: as próprias opções já dizem o que fazer. */}
-                <Option
-                  icon={<MethodIcon name="sparkles" color={k.color} background={k.background} />}
-                  title="Criar com IA"
-                  text={`Descreva uma ideia ou peça sugestões, e a IA monta ${theOne} para você revisar.`}
-                  extra={aiNote}
-                  color={k.color}
-                  background={k.background}
-                  onPress={() => onSelect(kind, 'ai')}
-                />
-                <Option
-                  icon={<MethodIcon name="share-social" color={k.color} background={k.background} />}
-                  title={"Importar"}
-                  text={`Compartilhe ${one} do YouTube, TikTok ou Instagram.`}
-                  extra={isGuest ? 'Entre na sua conta para usar.' : 'Usa a cota da IA.'}
-                  color={k.color}
-                  background={k.background}
-                  onPress={() => onSelect(kind, 'social')}
-                />
-                <Option
-                  icon={<MethodIcon name="create-outline" color={k.color} background={k.background} />}
-                  title="Criar manualmente"
-                  text={`Preencha você mesmo os ingredientes e o modo de preparo d${k.the}.`}
-                  color={k.color}
-                  background={k.background}
-                  onPress={() => onSelect(kind, 'manual')}
-                />
-                <Button title="Voltar" icon="arrow-back" variant="ghost" onPress={() => goTo(null)} tint={k.color} />
+                <Button title="Voltar" icon="arrow-back" variant="ghost" onPress={() => goTo('method')} />
               </>
             )}
           </Animated.View>
@@ -212,4 +240,5 @@ const s = StyleSheet.create({
   optionTitle: { fontFamily: fonts.serifSemiBold, fontSize: 17, color: colors.text },
   optionText: { fontSize: 13, lineHeight: 18, color: colors.muted },
   optionExamples: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+  note: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
 });

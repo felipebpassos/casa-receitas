@@ -3,6 +3,7 @@
 //   mode "idea":   a partir de um texto livre ou das respostas guiadas (prato, tempo, dificuldade, orçamento, restrições, preferências).
 //   Com texto colado ou link, as respostas guiadas vêm junto, mas o texto prevalece (fiel ao original, corrigindo só o necessário).
 //   mode "suggest": 3 ideias de pratos ou preparos ("Quero ideias": ingredientes, preparos e texto, tudo opcional; limite diário próprio, não gasta a cota do mês).
+//   kind "AUTO": a IA decide se é receita ou preparo e devolve em `kind` (na receita e em cada ideia).
 // Exige login e respeita a cota mensal (public.ai_quota_status / ai_quota_consume).
 // Secrets: GEMINI_API_KEY, GROQ_API_KEY, YOUTUBE_API_KEY (opcional), AI_PROVIDERS (opcional).
 
@@ -21,6 +22,7 @@ import {
   userPrompt,
   type Kind,
   type Mode,
+  type RequestKind,
   type StyleExample,
 } from './prompt.ts';
 import { generate, ProviderError } from './providers.ts';
@@ -107,14 +109,17 @@ Deno.serve(async (req) => {
   const { data: auth } = token ? await db.auth.getUser(token) : { data: { user: null } };
   if (!auth?.user) return fail(401, 'unauthorized');
 
-  let body: { mode?: Mode; kind?: Kind; url?: string; text?: string; idea?: unknown; exclude?: unknown };
+  let body: { mode?: Mode; kind?: RequestKind; url?: string; text?: string; idea?: unknown; exclude?: unknown };
   try {
     body = await req.json();
   } catch {
     return fail(400, 'bad_request');
   }
   const mode: Mode = body.mode === 'idea' || body.mode === 'suggest' ? body.mode : 'social';
-  const kind: Kind = body.kind === 'PREP' ? 'PREP' : 'RECIPE';
+  // "AUTO": a IA decide se é receita ou preparo. Apps antigos mandam sempre o tipo (sem ele, receita).
+  const kind: RequestKind = body.kind === 'PREP' || body.kind === 'AUTO' ? body.kind : 'RECIPE';
+  /** Tipo final: o pedido, ou o que a IA escolheu quando o pedido é "AUTO". */
+  const finalKind = (chosen: Kind): Kind => (kind === 'AUTO' ? chosen : kind);
   const userText = (body.text ?? '').trim().slice(0, MAX_TEXT);
   const idea = parseIdea(body.idea);
 
@@ -138,8 +143,8 @@ Deno.serve(async (req) => {
         { system: suggestSystemPrompt(kind), user: suggestPrompt({ kind, idea, exclude }), schema: SUGGEST_SCHEMA },
         sanitizeIdeas,
       );
-      console.log(`import-recipe: ok mode=suggest provider=${provider}`);
-      return json({ ideas, usage });
+      console.log(`import-recipe: ok mode=suggest kind=${kind} provider=${provider}`);
+      return json({ ideas: ideas.map((i) => ({ ...i, kind: finalKind(i.kind) })), usage });
     }
 
     // Monta o texto que vai para a IA.
@@ -183,8 +188,8 @@ Deno.serve(async (req) => {
       console.warn('import-recipe: consumo da cota falhou', e);
     }
 
-    console.log(`import-recipe: ok mode=${mode} platform=${platform ?? '-'} provider=${provider}`);
-    return json({ recipe: { ...recipe, sourceUrl, platform }, usage: after });
+    console.log(`import-recipe: ok mode=${mode} kind=${kind}->${finalKind(recipe.kind)} platform=${platform ?? '-'} provider=${provider}`);
+    return json({ recipe: { ...recipe, kind: finalKind(recipe.kind), sourceUrl, platform }, usage: after });
   } catch (e) {
     if (e instanceof ProviderError) return fail(e.rateLimited ? 503 : 502, 'busy');
     console.error('import-recipe: erro', e);

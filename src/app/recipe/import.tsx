@@ -7,7 +7,6 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   DetailsStep,
   detailsQuestion,
-  GoalStep,
   IdeasStep,
   MAX_NOTES,
   stepsFor,
@@ -19,19 +18,21 @@ import { KIND } from "@/components/RecipeKind";
 import { Sheet, useSheet } from "@/components/Sheet";
 import { colors, fonts, radius, spacing } from "@/components/theme";
 import { toast } from "@/components/Toast";
-import { Button, Field, Input, Segmented, styles } from "@/components/ui";
+import { Button, Field, Input, styles } from "@/components/ui";
 import { useData } from "@/context/DataProvider";
 import { usePantry } from "@/context/PantryProvider";
 import { useAiQuota } from "@/hooks/useAiQuota";
 import {
   importRecipe,
   NeedsTextError,
+  resolvedKind,
   suggestRecipes,
   type AiBudget,
   type AiDiet,
   type AiDifficulty,
   type AiExtra,
   type AiImportInput,
+  type AiKind,
   type AiTime,
   type IdeaOptions,
   type RecipeIdea,
@@ -83,24 +84,27 @@ function readSharedPayload(): { url: string; text: string } | null {
 const AUTO_PLATFORMS: SourcePlatform[] = ["youtube", "tiktok"];
 
 /**
- * Receita com IA.
- * - mode=idea: perguntas guiadas (prato em mente, "Quero ideias", ou descrever para a IA).
+ * Receita com IA. Em todos os caminhos a IA decide se é receita ou preparo (dá para trocar no resumo).
+ * - mode=idea&goal=dish|suggest: perguntas guiadas (receita específica ou "Quero ideias"), escolhidas no "+".
  * - mode=social: instruções de como compartilhar da rede social para o app.
  * - shared=1: chegou um compartilhamento (link + legenda) e a IA monta a receita (ou o preparo).
  */
 export default function ImportRecipeScreen() {
   const params = useLocalSearchParams<{
     mode?: string;
-    kind?: string;
+    goal?: string;
     shared?: string;
   }>();
-  const kind: RecipeKind = params.kind === "PREP" ? "PREP" : "RECIPE";
-  if (params.mode === "idea") return <IdeaWizard kind={kind} />;
-  return <SocialImport initialKind={kind} shared={params.shared === "1"} />;
+  if (params.mode === "idea") return <IdeaWizard goal={params.goal === "suggest" ? "suggest" : "dish"} />;
+  return <SocialImport shared={params.shared === "1"} />;
 }
+
+/** Visual das telas da IA antes de saber o tipo: a cor da marca (a mesma da Receita). */
+const LOOK: RecipeKind = "RECIPE";
 
 /**
  * Abre o cadastro preenchido com a receita da IA (com o pedido, para o "Gerar novamente").
+ * O tipo é o que a IA escolheu; o pedido guardado já vai com ele (gerar de novo não troca o tipo).
  * Os preparos da despensa que foram no pedido viram subreceitas.
  */
 function useOpenDraft() {
@@ -108,9 +112,10 @@ function useOpenDraft() {
   return (
     sheet: ReturnType<typeof useSheet>,
     recipe: AiRecipe,
-    request: AiImportInput,
+    sent: AiImportInput,
   ) => {
-    const { kind } = request;
+    const kind = resolvedKind(recipe.kind, sent.kind);
+    const request: AiImportInput = { ...sent, kind };
     const preps = requestPreps(request, data.recipes);
     setImportDraft({ ...toImportDraft(recipe, data.catalog, kind, preps), request });
     haptic.success();
@@ -125,13 +130,12 @@ function useOpenDraft() {
 
 // --- Criar com IA: perguntas guiadas ---
 
-function IdeaWizard({ kind }: { kind: RecipeKind }) {
+function IdeaWizard({ goal }: { goal: Goal }) {
   const data = useData();
   const sheet = useSheet();
   const openDraft = useOpenDraft();
-  const quota = useAiQuota(data.isGuest);
+  const quota = useAiQuota(!data.isGuest);
 
-  const [goal, setGoal] = useState<Goal | null>(null);
   const [dish, setDish] = useState("");
   const [notes, setNotes] = useState("");
   // Tempo: null = "Sem pressa" (sem limite). Dificuldade e orçamento: começam no meio da escala.
@@ -157,24 +161,24 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
 
   const suggest = goal === "suggest";
 
-  // O que tem em casa, na ordem das seções da despensa. Preparo não leva outro preparo: só em receitas.
+  // O que tem em casa, na ordem das seções da despensa. Os preparos vão junto (o servidor só os usa
+  // se sair uma receita: preparo não leva outro preparo).
   const home = useMemo(() => {
     const ingredients = groupByCategory(data.catalog.filter((i) => pantry.ingredients.has(i.id))).flatMap((s) => s.items);
-    const preps =
-      kind === "RECIPE"
-        ? data.recipes
-            .filter((r) => r.kind === "PREP" && pantry.preps.has(r.id))
-            .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-        : [];
+    const preps = data.recipes
+      .filter((r) => r.kind === "PREP" && pantry.preps.has(r.id))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     return { ingredients, preps };
-  }, [data.catalog, data.recipes, pantry.ingredients, pantry.preps, kind]);
+  }, [data.catalog, data.recipes, pantry.ingredients, pantry.preps]);
   const hasHome = home.ingredients.length + home.preps.length > 0;
   // Despensa esvaziada (em outra tela) desliga a tag.
   const withPantry = usePantryItems && hasHome;
 
   const steps = stepsFor(goal);
-  const step = steps[index] ?? "goal";
+  const step = steps[index] ?? "details";
   const busy = generating || suggesting;
+  // Ideia escolhida já tem tipo; sem ela (receita específica), a IA decide.
+  const chosenKind: RecipeKind = chosenIdea?.kind ?? "RECIPE";
 
   const go = (next: number) => {
     if (busy || next === index) return;
@@ -183,12 +187,8 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     haptic.step();
   };
 
-  // Voltando à primeira tela, nenhum card fica marcado (eles avançam no toque).
-  // O que já foi preenchido (prato, ingredientes...) continua guardado.
-  const back = () => {
-    if (index === 1) setGoal(null);
-    go(index - 1);
-  };
+  // O que já foi preenchido continua guardado.
+  const back = () => go(index - 1);
 
   const options = (
     dishName: string,
@@ -210,8 +210,11 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     extras,
   });
 
-  /** Pedido guiado (idea), receita colada (text) ou link (social, com o texto colado junto). */
-  const generate = async (input: Omit<AiImportInput, "kind">) => {
+  /**
+   * Pedido guiado (idea), receita colada (text) ou link (social, com o texto colado junto).
+   * `kind`: o da ideia escolhida; sem ela, "AUTO" (a IA decide se é receita ou preparo).
+   */
+  const generate = async (input: Omit<AiImportInput, "kind">, kind: AiKind = "AUTO") => {
     setGenerating(true);
     try {
       const request: AiImportInput = { kind, ...input };
@@ -220,16 +223,17 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
       openDraft(sheet, recipe, request);
     } catch (e) {
       haptic.warning();
+      const the = kind === "PREP" ? KIND.PREP.the : KIND.RECIPE.the;
       if (e instanceof NeedsTextError) {
         // O texto vai neste mesmo campo, junto com o link.
         toast.error(
           new UserFacingError(
-            `Não deu para ler ${KIND[kind].the} só pelo link. Cole o texto (ou a legenda do post) junto com o link.`,
+            `Não deu para ler ${the} só pelo link. Cole o texto (ou a legenda do post) junto com o link.`,
             "Cole o texto junto",
           ),
         );
       } else {
-        toast.error(e, { title: `Não foi possível gerar ${KIND[kind].the}` });
+        toast.error(e, { title: `Não foi possível gerar ${the}` });
       }
     } finally {
       setGenerating(false);
@@ -246,7 +250,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     setChosenIdea(null);
     if (!more) setIdeas([]);
     try {
-      const list = await suggestRecipes(kind, options("", applied), exclude);
+      const list = await suggestRecipes("AUTO", options("", applied), exclude);
       setIdeas(list);
       setSeen([...exclude, ...list.map((i) => i.name)]);
       setAdjustments(applied);
@@ -257,13 +261,6 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     } finally {
       setSuggesting(false);
     }
-  };
-
-  // Os dois caminhos avançam no toque.
-  const chooseGoal = (g: Goal) => {
-    if (busy) return;
-    setGoal(g);
-    go(1);
   };
 
   // Tempo, dificuldade, orçamento e ideias: escolher só marca; quem avança é o botão do rodapé.
@@ -294,36 +291,36 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
 
   const generateIdea = () =>
     chosenIdea &&
-    generate({
-      mode: "idea",
-      idea: options(
-        `${chosenIdea.name} (${chosenIdea.description})`.slice(0, 200),
-      ),
-    });
+    generate(
+      {
+        mode: "idea",
+        idea: options(
+          `${chosenIdea.name} (${chosenIdea.description})`.slice(0, 200),
+        ),
+      },
+      chosenIdea.kind ?? "AUTO",
+    );
 
   const footer = data.isGuest
     ? null
     : (() => {
         switch (step) {
-          case "goal":
-            // Os dois caminhos avançam ao tocar no card: sem botão aqui.
-            return null;
           case "details":
-            // "Tenho em mente" já gera; "Quero ideias" vai para as sugestões.
+            // Receita específica já gera; "Quero ideias" vai para as sugestões.
             return (
               <Button
-                tint={KIND[kind].color}
+                tint={KIND[LOOK].color}
                 title={
                   goal === "dish"
                     ? generating
-                      ? `Montando ${KIND[kind].the}...`
-                      : `Gerar ${KIND[kind].noun}`
+                      ? "Montando a receita..."
+                      : "Gerar receita"
                     : "Ver ideias"
                 }
                 icon="sparkles"
                 loading={generating}
-                // Só gerar a receita gasta a cota do mês (pedir ideias não).
-                subtitle={goal === "dish" ? quota.note : null}
+                // Usos restantes do mês. Pedir ideias não gasta, mas a receita da ideia escolhida sim.
+                subtitle={quota.note}
                 // "Tenho em mente" precisa do prato; no "Quero ideias" tudo é opcional.
                 disabled={
                   quota.outOfQuota || (goal === "dish" && dish.trim().length < 2)
@@ -336,11 +333,11 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
               <View style={{ gap: spacing.sm }}>
                 {ideas.length > 0 && (
                   <Button
-                    tint={KIND[kind].color}
+                    tint={KIND[LOOK].color}
                     title={
                       generating
-                        ? `Montando ${KIND[kind].the}...`
-                        : `Gerar ${KIND[kind].noun}`
+                        ? `Montando ${KIND[chosenKind].the}...`
+                        : `Gerar ${KIND[chosenKind].noun}`
                     }
                     icon="sparkles"
                     loading={generating}
@@ -350,7 +347,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
                   />
                 )}
                 <Button
-                  tint={KIND[kind].color}
+                  tint={KIND[LOOK].color}
                   title={ideas.length ? "Gerar novas ideias" : "Tentar de novo"}
                   icon="refresh"
                   variant={ideas.length ? "ghost" : "secondary"}
@@ -371,7 +368,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     <>
       <Sheet
         anim={sheet.anim}
-        kind={kind}
+        kind={LOOK}
         title={question?.title ?? "Criar com IA"}
         // Símbolo de IA (o mesmo do botão "Com IA"), na cor do tipo.
         icon="sparkles"
@@ -389,14 +386,11 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
         {data.isGuest ? (
           <LoginCard />
         ) : (
-          <WizardTint kind={kind}>
-            {step === "goal" && (
-              <GoalStep kind={kind} goal={goal} onGoal={chooseGoal} />
-            )}
+          <WizardTint kind={LOOK}>
             {step === "details" && (
               <DetailsStep
                 goal={suggest ? "suggest" : "dish"}
-                kind={kind}
+                kind={LOOK}
                 text={suggest ? notes : dish}
                 onText={suggest ? setNotes : setDish}
                 time={time}
@@ -418,7 +412,6 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
             )}
             {step === "ideas" && (
               <IdeasStep
-                kind={kind}
                 ideas={ideas}
                 loading={suggesting}
                 selected={chosenIdea?.name ?? null}
@@ -431,7 +424,12 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
           </WizardTint>
         )}
       </Sheet>
-      <AiLoading visible={busy} kind={kind} variant={suggesting ? "ideas" : "create"} />
+      {/* Na receita específica, o tipo só se sabe no fim: carregando sem tipo. */}
+      <AiLoading
+        visible={busy}
+        kind={suggesting ? null : chosenIdea?.kind ?? null}
+        variant={suggesting ? "ideas" : "create"}
+      />
     </>
   );
 }
@@ -439,18 +437,17 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
 // --- Importar de rede social ---
 
 function SocialImport({
-  initialKind,
   shared,
 }: {
-  initialKind: RecipeKind;
   shared: boolean;
 }) {
   const data = useData();
   const sheet = useSheet();
   const openDraft = useOpenDraft();
-  const quota = useAiQuota(data.isGuest);
+  const quota = useAiQuota(!data.isGuest);
 
-  const [kind, setKind] = useState<RecipeKind>(initialKind);
+  // A IA decide se é receita ou preparo (dá para trocar no resumo); até lá, visual e textos de receita.
+  const kind = LOOK;
   // Compartilhamento recebido: lido uma vez só, ao abrir a tela.
   const [incoming] = useState(() => (shared ? readSharedPayload() : null));
   const [link] = useState(incoming?.url ?? "");
@@ -478,7 +475,7 @@ function SocialImport({
       try {
         const request: AiImportInput = {
           mode: "social",
-          kind,
+          kind: "AUTO",
           url: url || undefined,
           text: body || undefined,
         };
@@ -529,9 +526,7 @@ function SocialImport({
     }
   };
 
-  const title = shared
-    ? `Importar ${KIND[kind].noun}`
-    : "Importar de rede social";
+  const title = shared ? "Importar receita" : "Importar das redes";
   const showInstructions = !shared;
 
   const footer = data.isGuest ? null : showInstructions ? (
@@ -621,34 +616,13 @@ function SocialImport({
               disabled={loading}
             />
 
-            {shared && (
-              <Field label="Cadastrar como">
-                <Segmented<RecipeKind>
-                  value={kind}
-                  onChange={setKind}
-                  options={[
-                    {
-                      value: "RECIPE",
-                      label: KIND.RECIPE.label,
-                      icon: KIND.RECIPE.icon,
-                    },
-                    {
-                      value: "PREP",
-                      label: KIND.PREP.label,
-                      icon: KIND.PREP.icon,
-                    },
-                  ]}
-                />
-              </Field>
-            )}
-
             <Text style={styles.muted}>
               A IA monta {KIND[kind].the} e você revisa tudo antes de salvar.
             </Text>
           </>
         )}
       </Sheet>
-      <AiLoading visible={loading} kind={kind} variant="import" />
+      <AiLoading visible={loading} kind={null} variant="import" />
     </>
   );
 }

@@ -12,6 +12,8 @@ const NO_QUANTITY = 'a gosto';
 
 /** Resposta da Edge Function import-recipe. */
 export type AiRecipe = {
+  /** Receita ou preparo, escolhido pela IA quando o pedido é "AUTO" (servidores antigos não mandam). */
+  kind?: RecipeKind;
   name: string;
   description: string;
   ingredients: { name: string; inCatalog: boolean; quantity: string; unit: string }[];

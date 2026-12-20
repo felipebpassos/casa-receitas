@@ -106,12 +106,13 @@ export default function RecipesScreen() {
       <NewRecipeDialog
         visible={creating}
         onClose={() => setCreating(false)}
-        onSelect={(kind, method) => {
+        onSelect={(choice) => {
           setCreating(false);
-          if (method === 'manual') router.push({ pathname: '/recipe/new', params: { kind } });
+          if (choice.method === 'manual') router.push({ pathname: '/recipe/new', params: { kind: choice.kind } });
           // IA e importação exigem conta: sem login, vai direto para a tela de entrar.
           else if (isGuest) router.push('/account');
-          else router.push({ pathname: '/recipe/import', params: { kind, mode: method === 'ai' ? 'idea' : 'social' } });
+          else if (choice.method === 'ai') router.push({ pathname: '/recipe/import', params: { mode: 'idea', goal: choice.goal } });
+          else router.push({ pathname: '/recipe/import', params: { mode: 'social' } });
         }}
       />
     </View>

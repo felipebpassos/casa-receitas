@@ -41,15 +41,13 @@ type CardIcon =
   | IconName
   | { mci: ComponentProps<typeof MaterialCommunityIcons>["name"] };
 
-/** Por onde a pessoa começa: uma receita específica ("dish") ou ideias ("suggest"). */
+/** Por onde a pessoa começa (escolhido no "+"): uma receita específica ("dish") ou ideias ("suggest"). */
 export type Goal = "dish" | "suggest";
-export type WizardStep = "goal" | "details" | "ideas";
+export type WizardStep = "details" | "ideas";
 
 /** Sequência de telas de cada caminho: texto, tempo, dificuldade, orçamento e preferências ficam numa tela só. */
-export function stepsFor(goal: Goal | null): WizardStep[] {
-  if (goal === "dish") return ["goal", "details"];
-  if (goal === "suggest") return ["goal", "details", "ideas"];
-  return ["goal"];
+export function stepsFor(goal: Goal): WizardStep[] {
+  return goal === "suggest" ? ["details", "ideas"] : ["details"];
 }
 
 export const MAX_NOTES = 300;
@@ -335,42 +333,6 @@ export function ChoiceCard({
 }
 
 // --- Etapas ---
-
-/** Primeira tela: os dois caminhos. Os dois avançam no toque. */
-export function GoalStep({
-  kind,
-  goal,
-  onGoal,
-}: {
-  kind: RecipeKind;
-  goal: Goal | null;
-  onGoal: (goal: Goal) => void;
-}) {
-  const prep = kind === "PREP";
-  return (
-    <>
-      {/* O que a pessoa quer (nome e detalhes) é a primeira pergunta da tela seguinte. */}
-      <ChoiceCard
-        icon={KIND[kind].icon}
-        title={
-          prep ? "Preparo específico" : "Receita específica"
-        }
-        text="Você diz qual, e a IA cria pra você."
-        selected={goal === "dish"}
-        onPress={() => onGoal("dish")}
-        order={0}
-      />
-      <ChoiceCard
-        icon="bulb-outline"
-        title="Quero ideias"
-        text="À procura de inspiração? A IA sugere 3 opções."
-        selected={goal === "suggest"}
-        onPress={() => onGoal("suggest")}
-        order={1}
-      />
-    </>
-  );
-}
 
 /** Exemplos do campo de texto de cada caminho guiado. */
 const TEXT_EXAMPLE: Record<"dish" | "suggest", Record<RecipeKind, string>> = {
@@ -865,8 +827,11 @@ export function AdjustField({
   );
 }
 
+/**
+ * As 3 ideias. Cada uma vem com o tipo que a IA escolheu: os preparos aparecem com o ícone
+ * e o nome do tipo (a receita gerada sai desse tipo, e dá para trocar no resumo).
+ */
 export function IdeasStep({
-  kind,
   ideas,
   loading,
   selected,
@@ -875,7 +840,6 @@ export function IdeasStep({
   adjustment,
   onAdjustment,
 }: {
-  kind: RecipeKind;
   ideas: RecipeIdea[];
   loading: boolean;
   /** Nome da ideia escolhida (a geração só começa no botão do rodapé). */
@@ -892,7 +856,7 @@ export function IdeasStep({
     <>
       <Question
         title="Escolha uma ideia"
-        hint={`Escolha uma e a IA monta ${kind === "PREP" ? "o preparo completo" : "a receita completa"}.`}
+        hint="Escolha uma e a IA monta a receita completa."
       />
       {loading && !ideas.length ? (
         <View
@@ -913,9 +877,9 @@ export function IdeasStep({
         ideas.map((idea, i) => (
           <ChoiceCard
             key={idea.name}
-            icon={KIND[kind].icon}
+            icon={KIND[idea.kind ?? "RECIPE"].icon}
             title={idea.name}
-            text={`${idea.description} · ~${idea.minutes} min`}
+            text={`${idea.kind === "PREP" ? `${KIND.PREP.label} · ` : ""}${idea.description} · ~${idea.minutes} min`}
             selected={selected === idea.name}
             onPress={() => !generating && onSelect(idea)}
             order={i}

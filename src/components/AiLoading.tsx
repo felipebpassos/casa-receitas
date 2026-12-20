@@ -85,11 +85,11 @@ const MESSAGES: Record<AiLoadingVariant, Record<RecipeKind, string[]>> = {
   },
 };
 
-/** Linha fixa embaixo da frase: o que está acontecendo, em poucas palavras. */
-const HINT: Record<AiLoadingVariant, (kind: RecipeKind) => string> = {
-  create: (kind) => `Estamos montando ${KIND[kind].the}. Leva alguns segundos.`,
+/** Linha fixa embaixo da frase: o que está acontecendo, em poucas palavras. Sem tipo: a IA ainda vai decidir. */
+const HINT: Record<AiLoadingVariant, (kind: RecipeKind | null) => string> = {
+  create: (kind) => (kind ? `Estamos montando ${KIND[kind].the}. Leva alguns segundos.` : 'A IA está montando tudo. Leva alguns segundos.'),
   ideas: () => 'A IA está pensando em ideias. Leva alguns segundos.',
-  import: (kind) => `A IA está lendo ${KIND[kind].the} do post. Leva alguns segundos.`,
+  import: (kind) => (kind ? `A IA está lendo ${KIND[kind].the} do post. Leva alguns segundos.` : 'A IA está lendo o post. Leva alguns segundos.'),
 };
 
 function shuffled<T>(list: T[]): T[] {
@@ -107,7 +107,8 @@ function shuffled<T>(list: T[]): T[] {
  * Não é um Modal nativo: ao terminar, a folha fecha e abre o formulário, e um Modal aberto
  * nessa hora atrapalha a navegação no iOS.
  */
-export function AiLoading({ visible, kind, variant }: { visible: boolean; kind: RecipeKind; variant: AiLoadingVariant }) {
+/** `kind` null: ainda não se sabe se é receita ou preparo (a IA decide); visual e frases de receita. */
+export function AiLoading({ visible, kind, variant }: { visible: boolean; kind: RecipeKind | null; variant: AiLoadingVariant }) {
   const [fade] = useState(() => new Animated.Value(0));
   // Continua montado durante a saída.
   const [mounted, setMounted] = useState(visible);
@@ -135,7 +136,8 @@ export function AiLoading({ visible, kind, variant }: { visible: boolean; kind: 
   }, [visible]);
 
   if (!mounted) return null;
-  const k = KIND[kind];
+  const look: RecipeKind = kind ?? 'RECIPE';
+  const k = KIND[look];
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, s.screen, { opacity: fade }]} accessibilityViewIsModal>
@@ -149,7 +151,7 @@ export function AiLoading({ visible, kind, variant }: { visible: boolean; kind: 
         <View style={[s.iconCircle, { backgroundColor: k.background }]}>
           <SpinningCutlery color={k.color} />
         </View>
-        <RotatingMessage key={`${session}-${variant}-${kind}`} messages={MESSAGES[variant][kind]} />
+        <RotatingMessage key={`${session}-${variant}-${look}`} messages={MESSAGES[variant][look]} />
         <Text style={s.hint}>{HINT[variant](kind)}</Text>
       </View>
     </Animated.View>

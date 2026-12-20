@@ -20,7 +20,17 @@ export const UNITS = [
 ];
 
 export type Kind = 'RECIPE' | 'PREP';
+/** O que o app pede: um tipo definido ou "AUTO" (a IA decide se é receita ou preparo e devolve em `kind`). */
+export type RequestKind = Kind | 'AUTO';
 export type Mode = 'social' | 'idea' | 'suggest';
+
+/** Como a IA decide o tipo, quando o app pede "AUTO". */
+const KIND_RULE = [
+  'TIPO (campo kind): decida o que faz mais sentido para o pedido.',
+  '- RECIPE: um prato completo, para comer (ex.: lasanha, risoto, frango assado, bolo, salada).',
+  '- PREP: um preparo base, feito para usar dentro de outras receitas (ex.: molho de tomate, massa de pizza, caldo de legumes, tempero caseiro, arroz branco).',
+  '- Na dúvida, use RECIPE.',
+];
 
 /** Limite de tempo total: até 30 min ou até 1 h. "Sem pressa" (sem limite): null. */
 export type Time = 'quick' | 'hour';
@@ -118,15 +128,16 @@ const DEFAULT_STYLE_RULE =
   'ESTILO: equilíbrio entre sabor e praticidade, com técnicas do dia a dia e ingredientes comuns numa cozinha brasileira.';
 
 export type AiIngredient = { name: string; inCatalog: boolean; quantity: string; unit: string };
-export type AiRecipe = { isRecipe: boolean; name: string; description: string; ingredients: AiIngredient[]; steps: string[] };
+export type AiRecipe = { isRecipe: boolean; kind: Kind; name: string; description: string; ingredients: AiIngredient[]; steps: string[] };
 
 /** JSON Schema da resposta (todas as chaves obrigatórias, sem extras: aceito no modo estrito). */
 export const RECIPE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['isRecipe', 'name', 'description', 'ingredients', 'steps'],
+  required: ['isRecipe', 'kind', 'name', 'description', 'ingredients', 'steps'],
   properties: {
     isRecipe: { type: 'boolean', description: 'false se o texto não descreve uma receita.' },
+    kind: { type: 'string', enum: ['RECIPE', 'PREP'], description: 'RECIPE: prato completo. PREP: preparo base usado dentro de outras receitas.' },
     name: { type: 'string', description: 'Nome curto da receita.' },
     description: { type: 'string', description: 'Uma frase curta descrevendo a receita (ou vazio).' },
     ingredients: {
@@ -171,15 +182,16 @@ export function htmlToSteps(html: string): string[] {
  * Exemplos do mesmo tipo primeiro; completa com os do outro tipo (o estilo é o mesmo).
  * Os com mais etapas vêm antes: mostram melhor a estrutura (e evitam exemplos quase iguais e curtos).
  */
-function pickExamples(examples: StyleExample[], kind: Kind): StyleExample[] {
+function pickExamples(examples: StyleExample[], kind: RequestKind): StyleExample[] {
   const richer = (a: StyleExample, b: StyleExample) => b.steps.length - a.steps.length;
+  if (kind === 'AUTO') return [...examples].sort(richer).slice(0, MAX_STYLE_EXAMPLES);
   const same = examples.filter((e) => e.kind === kind).sort(richer);
   const other = examples.filter((e) => e.kind !== kind).sort(richer);
   return [...same, ...other].slice(0, MAX_STYLE_EXAMPLES);
 }
 
 /** Bloco com o estilo das receitas curadas do app (linguagem, estrutura e formatação dos passos). */
-function styleBlock(examples: StyleExample[], kind: Kind): string[] {
+function styleBlock(examples: StyleExample[], kind: RequestKind): string[] {
   const picked = pickExamples(examples, kind);
   const lines = [
     'Regras para o modo de preparo:',
@@ -201,8 +213,9 @@ function styleBlock(examples: StyleExample[], kind: Kind): string[] {
 }
 
 /** Instruções fixas (começo do prompt; muda só com o tipo e os exemplos curados). */
-export function systemPrompt(catalogNames: string[], kind: Kind, examples: StyleExample[] = []): string {
+export function systemPrompt(catalogNames: string[], kind: RequestKind, examples: StyleExample[] = []): string {
   return [
+    ...(kind === 'AUTO' ? [...KIND_RULE, ''] : []),
     'Você transforma textos sobre comida em receitas estruturadas para um app brasileiro de receitas caseiras.',
     'Responda sempre em português do Brasil e somente com o JSON pedido.',
     '',
@@ -225,11 +238,15 @@ export function systemPrompt(catalogNames: string[], kind: Kind, examples: Style
   ].join('\n');
 }
 
-const whatOf = (kind: Kind) =>
-  kind === 'PREP' ? 'um preparo base (ex.: molho, massa, arroz) usado dentro de outras receitas' : 'uma receita completa';
+const whatOf = (kind: RequestKind) =>
+  kind === 'PREP'
+    ? 'um preparo base (ex.: molho, massa, arroz) usado dentro de outras receitas'
+    : kind === 'AUTO'
+      ? 'uma receita completa ou um preparo base (o que fizer mais sentido para o pedido)'
+      : 'uma receita completa';
 
 /** Pedido livre, ingredientes, preparos, tempo, dificuldade, restrições e preferências, em blocos (comum às ideias e à receita guiada). */
-function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
+function contextBlocks(idea: IdeaOptions, kind: RequestKind): string[] {
   const lines: string[] = [];
   // "Tenho em mente": o prato já está definido; o que a pessoa escolheu entra nele.
   const dish = idea.goal === 'dish';
@@ -242,8 +259,8 @@ function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
         `- Dê preferência ao que ela já tem: quando houver mais de uma opção de ingrediente (ex.: um tipo de queijo, de carne ou de legume), escolha a que ela tem. Não descaracterize ${kind === 'PREP' ? 'o preparo pedido' : 'o prato pedido'} e não é preciso usar todos.`,
       );
     }
-    if (kind === 'RECIPE' && idea.preps.length) {
-      lines.push(`PREPAROS PRONTOS DA PESSOA: ${idea.preps.join('; ')}`);
+    if (kind !== 'PREP' && idea.preps.length) {
+      lines.push(`PREPAROS PRONTOS DA PESSOA${kind === 'AUTO' ? ' (só em receita completa: preparo não leva outro preparo)' : ''}: ${idea.preps.join('; ')}`);
       lines.push(
         '- Se algum destes preparos servir no prato, use-o pronto: liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto. Não force um preparo que não combine.',
       );
@@ -263,8 +280,8 @@ function contextBlocks(idea: IdeaOptions, kind: Kind): string[] {
     );
   }
   // Preparo não leva outro preparo dentro.
-  if (kind === 'RECIPE' && idea.preps.length) {
-    lines.push(`PREPAROS PRONTOS DA PESSOA: ${idea.preps.join('; ')}`);
+  if (kind !== 'PREP' && idea.preps.length) {
+    lines.push(`PREPAROS PRONTOS DA PESSOA${kind === 'AUTO' ? ' (só em receita completa: preparo não leva outro preparo)' : ''}: ${idea.preps.join('; ')}`);
     lines.push(
       `- ${dish ? 'Use estes preparos já prontos' : 'Dê preferência a usar estes preparos já prontos'}. Ao usar um, liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto.`,
     );
@@ -319,13 +336,13 @@ const FAITHFUL_RULES = [
   '- Corrija ou melhore só o que for necessário: quantidade claramente errada, ingrediente usado nos passos mas fora da lista (ou o contrário), passo confuso ou incompleto, erro de digitação.',
 ];
 
-export function userPrompt(input: { mode: Mode; kind: Kind; title: string | null; text: string; url: string | null; idea?: IdeaOptions | null }): string {
+export function userPrompt(input: { mode: Mode; kind: RequestKind; title: string | null; text: string; url: string | null; idea?: IdeaOptions | null }): string {
   const what = whatOf(input.kind);
   if (input.mode === 'idea' && input.idea?.dish) {
     return [
       `Crie ${what} realista e bem testada, seguindo as respostas abaixo.`,
       '',
-      `${input.kind === 'PREP' ? 'PREPARO' : 'PRATO'}: ${input.idea.dish}`,
+      `${input.kind === 'PREP' ? 'PREPARO' : input.kind === 'AUTO' ? 'PEDIDO' : 'PRATO'}: ${input.idea.dish}`,
       '- O que a pessoa escreveu acima vale mais que as opções abaixo: se houver conflito (ex.: pediu algo bem elaborado e marcou uma dificuldade baixa), siga o que ela escreveu.',
       ...contextBlocks(input.idea, input.kind),
     ].join('\n');
@@ -368,8 +385,11 @@ export function sanitizeRecipe(raw: unknown): AiRecipe | null {
     .slice(0, 60);
   // A versão "Elaborado" explica as técnicas nos passos: passos mais longos e em maior número.
   const steps = r.steps.map((s) => str(s, 900)).filter(Boolean).slice(0, 60);
-  return { isRecipe: r.isRecipe, name: str(r.name, 120), description: str(r.description, 500), ingredients, steps };
+  return { isRecipe: r.isRecipe, kind: toKind(r.kind), name: str(r.name, 120), description: str(r.description, 500), ingredients, steps };
 }
+
+/** Tipo devolvido pela IA (na dúvida, receita). */
+const toKind = (v: unknown): Kind => (v === 'PREP' ? 'PREP' : 'RECIPE');
 
 const plain = (s: string) =>
   s
@@ -417,7 +437,7 @@ export function foldEggParts(recipe: AiRecipe, catalogNames: string[]): AiRecipe
 
 // --- Ideias de pratos (caminho "Quero ideias") ---
 
-export type RecipeIdea = { name: string; description: string; minutes: number };
+export type RecipeIdea = { name: string; description: string; minutes: number; kind: Kind };
 
 export const SUGGEST_SCHEMA = {
   type: 'object',
@@ -430,9 +450,10 @@ export const SUGGEST_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['name', 'description', 'minutes'],
+        required: ['name', 'kind', 'description', 'minutes'],
         properties: {
           name: { type: 'string', description: 'Nome curto da sugestão.' },
+          kind: { type: 'string', enum: ['RECIPE', 'PREP'], description: 'RECIPE: prato completo. PREP: preparo base usado dentro de outras receitas.' },
           description: { type: 'string', description: 'Uma frase curta e apetitosa.' },
           minutes: { type: 'integer', description: 'Tempo total aproximado, em minutos.' },
         },
@@ -441,17 +462,21 @@ export const SUGGEST_SCHEMA = {
   },
 } as const;
 
-export function suggestSystemPrompt(kind: Kind): string {
-  return [
-    'Você sugere ideias para um app brasileiro de receitas caseiras.',
-    'Responda sempre em português do Brasil e somente com o JSON pedido.',
-    kind === 'PREP'
-      ? 'Sugira exatamente 3 preparos base realistas e diferentes entre si (ex.: um molho, uma massa, um caldo ou um tempero), feitos para usar dentro de outras receitas, que façam sentido com as respostas. Nunca sugira pratos completos.'
-      : 'Sugira exatamente 3 pratos realistas, diferentes entre si (ex.: um prato principal, uma opção leve, algo diferente), que façam sentido com as respostas.',
-  ].join('\n');
+export function suggestSystemPrompt(kind: RequestKind): string {
+  const what = {
+    PREP: 'Sugira exatamente 3 preparos base realistas e diferentes entre si (ex.: um molho, uma massa, um caldo ou um tempero), feitos para usar dentro de outras receitas, que façam sentido com as respostas. Nunca sugira pratos completos. Use kind=PREP.',
+    RECIPE:
+      'Sugira exatamente 3 pratos realistas, diferentes entre si (ex.: um prato principal, uma opção leve, algo diferente), que façam sentido com as respostas. Use kind=RECIPE.',
+    AUTO: [
+      'Sugira exatamente 3 ideias realistas, diferentes entre si, que façam sentido com as respostas.',
+      'Normalmente são pratos completos (kind=RECIPE: um prato principal, uma opção leve, algo diferente).',
+      'Sugira preparos base (kind=PREP: molho, massa, caldo, tempero, feitos para usar dentro de outras receitas) só quando a pessoa pedir algo assim.',
+    ].join(' '),
+  }[kind];
+  return ['Você sugere ideias para um app brasileiro de receitas caseiras.', 'Responda sempre em português do Brasil e somente com o JSON pedido.', what].join('\n');
 }
 
-export function suggestPrompt(input: { kind: Kind; idea: IdeaOptions; exclude: string[] }): string {
+export function suggestPrompt(input: { kind: RequestKind; idea: IdeaOptions; exclude: string[] }): string {
   return [
     `Sugira 3 ideias de ${whatOf(input.kind)} com base nas respostas abaixo.`,
     input.idea.dish ? `O QUE A PESSOA QUER: ${input.idea.dish}` : '',
@@ -470,6 +495,7 @@ export function sanitizeIdeas(raw: unknown): RecipeIdea[] | null {
       name: str(i.name, 80),
       description: str(i.description, 200),
       minutes: Math.min(600, Math.max(5, Math.round(Number(i.minutes) || 30))),
+      kind: toKind(i.kind),
     }))
     .filter((i) => i.name)
     .slice(0, 3);
