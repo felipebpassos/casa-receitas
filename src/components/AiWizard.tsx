@@ -517,11 +517,37 @@ function DishInputHint({
 /** Bolinha da escala e marcas das opções no trilho. */
 const THUMB = 26;
 const STOP = 8;
+/** Altura da área de toque da escala (a bolinha fica no meio). */
+const SCALE_HEIGHT = 40;
+/** Balão da explicação: largura máxima, ponta e distância até a bolinha. */
+const TIP_MAX = 240;
+const TIP_ARROW = 6;
+const TIP_BOTTOM = SCALE_HEIGHT - (SCALE_HEIGHT - THUMB) / 2 + TIP_ARROW + 2;
+/** Nome do nível embaixo da bolinha: sobe sobre a folga da área de toque. */
+const VALUE_LINE = 16;
+const VALUE_OVERLAP = (SCALE_HEIGHT - THUMB) / 2 - 2;
+
+/**
+ * Posição de algo de largura `box` centrado na bolinha (em `pos`), sem passar das pontas da escala.
+ * `width`: o trilho útil (entre os centros da bolinha nas duas pontas).
+ */
+function centeredOnThumb(pos: Animated.Value, width: number, box: number) {
+  const total = width + THUMB;
+  if (box >= total) return 0;
+  const edge = box / 2 - THUMB / 2;
+  // Menor que a bolinha: nunca encosta nas pontas.
+  if (edge <= 0) return Animated.add(pos, -edge);
+  return pos.interpolate({
+    inputRange: [0, edge, width - edge, width],
+    outputRange: [0, 0, total - box, total - box],
+  });
+}
 
 /**
  * Escala de escolha única (Dificuldade, Orçamento): do mínimo, à esquerda, ao máximo, à direita.
  * Dá para arrastar a bolinha (para na opção mais perto ao soltar) ou tocar no trilho.
- * Embaixo, o nome e a explicação da opção escolhida.
+ * Logo abaixo da bolinha, o nome da opção (acompanha o arraste). Segurando a bolinha, um balão
+ * em cima dela explica a opção sob o dedo.
  */
 function ScaleSlider<T extends string>({
   options,
@@ -600,8 +626,17 @@ function ScaleSlider<T extends string>({
   }, [index, width, last, options, onChange, pos]);
 
   const hint = options[shown]?.hint;
+
+  // Balão e nome do nível centrados na bolinha, sem passar das pontas da escala.
+  const tipWidth = Math.min(TIP_MAX, width + THUMB);
+  const tipX = centeredOnThumb(pos, width, tipWidth);
+  const arrowX = Animated.add(pos, THUMB / 2 - TIP_ARROW);
+  // Largura do nome, medida a cada troca (até medir, fica invisível para não pular).
+  const [valueWidth, setValueWidth] = useState(0);
+  const valueX = centeredOnThumb(pos, width, valueWidth);
+
   return (
-    <View style={{ gap: spacing.sm }}>
+    <View>
       <View
         {...pan.panHandlers}
         onLayout={(e) => setWidth(Math.max(0, e.nativeEvent.layout.width - THUMB))}
@@ -610,6 +645,7 @@ function ScaleSlider<T extends string>({
         accessibilityRole="adjustable"
         accessibilityLabel={label}
         accessibilityValue={{ text: options[shown]?.label }}
+        accessibilityHint={hint}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === "increment") select(Math.min(last, index + 1));
@@ -644,12 +680,32 @@ function ScaleSlider<T extends string>({
           pointerEvents="none"
           style={[s.scaleThumb, { borderColor: tint.color, transform: [{ translateX: pos }] }]}
         />
+        {/* Segurando a bolinha: a explicação da opção sob o dedo, num balão em cima dela. */}
+        {preview != null && !!hint && (
+          <>
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.tip, s.scaleTip, { width: tipWidth, transform: [{ translateX: tipX }] }]}
+            >
+              <Text style={styles.tipText}>
+                <Text style={{ fontWeight: "700" }}>{options[shown]?.label}</Text>
+                {`: ${hint}`}
+              </Text>
+            </Animated.View>
+            <Animated.View pointerEvents="none" style={[s.scaleTipArrow, { transform: [{ translateX: arrowX }] }]} />
+          </>
+        )}
       </View>
-      {/* Embaixo do trilho, só o nível escolhido, em destaque, com a explicação. */}
-      <Text style={styles.muted}>
-        <Text style={{ color: tint.color, fontWeight: "700" }}>{options[shown]?.label}</Text>
-        {hint ? `: ${hint}` : ""}
-      </Text>
+      {/* Logo abaixo da bolinha, o nome do nível (a explicação fica no balão). */}
+      <View style={s.scaleValueRow} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Animated.Text
+          onLayout={(e) => setValueWidth(Math.ceil(e.nativeEvent.layout.width))}
+          style={[s.scaleValue, { color: tint.color, opacity: valueWidth ? 1 : 0, transform: [{ translateX: valueX }] }]}
+          numberOfLines={1}
+        >
+          {options[shown]?.label}
+        </Animated.Text>
+      </View>
     </View>
   );
 }
@@ -913,7 +969,28 @@ const s = StyleSheet.create({
   choiceText: { fontSize: 13, lineHeight: 18, color: colors.muted },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   // Escala (Dificuldade, Orçamento): área de toque alta, trilho fino no meio.
-  scale: { height: 40, justifyContent: "center" },
+  scale: { height: SCALE_HEIGHT, justifyContent: "center" },
+  // Linha do nome do nível: sobe sobre a folga de baixo da área de toque.
+  scaleValueRow: { height: VALUE_LINE, marginTop: -VALUE_OVERLAP },
+  scaleValue: { position: "absolute", left: 0, top: 0, fontSize: 13, lineHeight: VALUE_LINE, fontWeight: "700" },
+  // Balão em cima da bolinha; desenhado por cima do que vem antes (o rótulo do campo).
+  scaleTip: { left: 0, bottom: TIP_BOTTOM, zIndex: 2 },
+  // Ponta do balão (triângulo para baixo), na cor dele.
+  scaleTipArrow: {
+    position: "absolute",
+    left: 0,
+    bottom: TIP_BOTTOM - TIP_ARROW,
+    width: 0,
+    height: 0,
+    borderLeftWidth: TIP_ARROW,
+    borderRightWidth: TIP_ARROW,
+    borderTopWidth: TIP_ARROW,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: colors.text,
+    zIndex: 2,
+    elevation: 8,
+  },
   scaleTrack: {
     position: "absolute",
     left: THUMB / 2,
