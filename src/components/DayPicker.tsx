@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { formatShort, today, weekDays, weekStartOf, weekdayName } from '@/lib/dates';
+import { formatShort, today, weekDays, weekdayName } from '@/lib/dates';
 import { ModalScreen } from './ModalScreen';
 import { colors, radius, spacing } from './theme';
 import { styles } from './ui';
@@ -18,14 +18,15 @@ export function DayPicker({
   onClose: () => void;
   onSelect: (date: string) => void;
 }) {
-  const [weekStart, setWeekStart] = useState(() => weekStartOf(today()));
+  // 7 dias a partir de hoje, como na aba Semana.
+  const [start, setStart] = useState(() => today());
   const todayIso = today();
 
   return (
     <ModalScreen visible={visible} title={title} onClose={onClose}>
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}>
-        <WeekNavigator weekStart={weekStart} onChange={setWeekStart} />
-        {weekDays(weekStart).map((d) => {
+        <WeekNavigator start={start} onChange={setStart} />
+        {weekDays(start).map((d) => {
           const past = d < todayIso;
           return (
             <Pressable

@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { confirm } from '@/components/ConfirmDialog';
 import { ContinueListButton } from '@/components/ContinueListButton';
@@ -11,18 +11,21 @@ import { Button, Chip, IconButton, styles } from '@/components/ui';
 import { WeekNavigator } from '@/components/WeekNavigator';
 import { useData } from '@/context/DataProvider';
 import { useShoppingList } from '@/context/ShoppingListProvider';
-import { addDays, formatShort, rangeLabel, today, weekDays, weekStartOf, weekdayName } from '@/lib/dates';
+import { addDays, formatShort, periodStart, rangeLabel, today, weekDays, weekdayName } from '@/lib/dates';
 
 export default function WeekScreen() {
   const data = useData();
-  const [weekStart, setWeekStart] = useState(() => weekStartOf(today()));
+  // 7 dias a partir de hoje: hoje primeiro e os próximos embaixo.
+  const [start, setStart] = useState(() => today());
+  // A aba fica montada: voltando a ela (ex.: no dia seguinte), o período que passa por hoje volta a começar hoje.
+  useFocusEffect(useCallback(() => setStart((s) => periodStart(s)), []));
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [choosingDays, setChoosingDays] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const shopping = useShoppingList();
 
-  const weekEnd = addDays(weekStart, 6);
-  const plans = useMemo(() => data.mealPlans.filter((p) => p.date >= weekStart && p.date <= weekEnd), [data.mealPlans, weekStart, weekEnd]);
+  const end = addDays(start, 6);
+  const plans = useMemo(() => data.mealPlans.filter((p) => p.date >= start && p.date <= end), [data.mealPlans, start, end]);
   // Dias com receitas planejadas (de qualquer semana): pontinho no calendário.
   const plannedDates = useMemo(() => new Set(data.mealPlans.map((p) => p.date)), [data.mealPlans]);
   const hasPlans = data.mealPlans.length > 0;
@@ -45,11 +48,11 @@ export default function WeekScreen() {
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
-        <WeekNavigator weekStart={weekStart} onChange={setWeekStart} markedDates={plannedDates} />
+        <WeekNavigator start={start} onChange={setStart} markedDates={plannedDates} />
 
-        {/* Plano da semana */}
+        {/* Plano dos 7 dias */}
         <View style={[styles.card, { padding: 0 }]}>
-          {weekDays(weekStart).map((date, idx) => {
+          {weekDays(start).map((date, idx) => {
             const dayPlans = plans.filter((p) => p.date === date);
             const isToday = date === today();
             return (

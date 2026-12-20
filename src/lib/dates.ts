@@ -62,15 +62,38 @@ export function rangeLabel(start: string, end: string): string {
 }
 
 /** "Esta semana", "Próxima semana", "Em 3 semanas", "Semana passada"... */
-export function weekRelativeLabel(weekStart: string): string {
-  const current = weekStartOf(today());
-  const diffWeeks = Math.round(
-    (parseISODate(weekStart).getTime() - parseISODate(current).getTime()) / (7 * 86400000),
-  );
+export function weekRelativeLabel(weekStart: string, todayIso: string = today()): string {
+  const diffWeeks = weeksBetween(weekStartOf(todayIso), weekStart);
   if (diffWeeks === 0) return 'Esta semana';
   if (diffWeeks === 1) return 'Próxima semana';
   if (diffWeeks === -1) return 'Semana passada';
   return diffWeeks > 0 ? `Em ${diffWeeks} semanas` : `Há ${-diffWeeks} semanas`;
+}
+
+const weeksBetween = (from: string, to: string) => Math.round((parseISODate(to).getTime() - parseISODate(from).getTime()) / (7 * 86400000));
+
+// ------------------------------------------------------------ período de 7 dias (planejamento)
+
+/**
+ * Início de um período de 7 dias a mostrar: se ele passa por hoje, começa hoje
+ * (hoje primeiro e os próximos embaixo); senão, fica como está.
+ */
+export function periodStart(start: string, todayIso: string = today()): string {
+  return start <= todayIso && todayIso <= addDays(start, 6) ? todayIso : start;
+}
+
+/**
+ * Nome do período de 7 dias: "Próximos dias" (começando hoje); começando numa segunda (escolhido no calendário),
+ * o nome da semana ("Próxima semana"...); andando de 7 em 7 a partir de hoje, "Daqui a 1 semana",
+ * "Últimos 7 dias", "Há 2 semanas"...
+ */
+export function periodRelativeLabel(start: string, todayIso: string = today()): string {
+  if (start === todayIso) return 'Próximos dias';
+  if (start === weekStartOf(start)) return weekRelativeLabel(start, todayIso);
+  const diff = weeksBetween(todayIso, start);
+  if (diff === -1) return 'Últimos 7 dias';
+  if (diff > 0) return diff === 1 ? 'Daqui a 1 semana' : `Daqui a ${diff} semanas`;
+  return `Há ${-diff} semanas`;
 }
 
 // ------------------------------------------------------------ calendário do mês
