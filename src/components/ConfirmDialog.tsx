@@ -10,7 +10,7 @@ export type ConfirmOptions = {
   message?: string;
   confirmText: string;
   cancelText?: string;
-  /** Ação perigosa (excluir, sair): botão e ícone em vermelho. */
+  /** Ação perigosa (excluir, sair): ícone de aviso em vermelho (os botões seguem na cor da marca). */
   destructive?: boolean;
   icon?: IconName;
   /** Se for assíncrona, o botão mostra carregamento e o diálogo só fecha ao terminar. */
@@ -92,14 +92,9 @@ function ConfirmCard({
       onDismiss={onDismiss}
       actions={
         <>
-          <Button title={options.cancelText ?? 'Cancelar'} variant="neutral" onPress={cancel} disabled={busy} style={dialogActionStyle} />
-          <Button
-            title={options.confirmText}
-            variant={options.destructive ? 'destructive' : 'primary'}
-            onPress={accept}
-            loading={busy}
-            style={dialogActionStyle}
-          />
+          {/* Mesma dupla da aba Semana: cancelar com contorno, confirmar cheio na cor da marca. */}
+          <Button title={options.cancelText ?? 'Cancelar'} variant="secondary" onPress={cancel} disabled={busy} style={dialogActionStyle} />
+          <Button title={options.confirmText} variant="primary" onPress={accept} loading={busy} style={dialogActionStyle} />
         </>
       }
     />
