@@ -9,6 +9,7 @@ import {
   detailsQuestion,
   GoalStep,
   IdeasStep,
+  MAX_NOTES,
   stepsFor,
   WizardTint,
   type Goal,
@@ -20,30 +21,29 @@ import { colors, fonts, radius, spacing } from "@/components/theme";
 import { toast } from "@/components/Toast";
 import { Button, Field, Input, Segmented, styles } from "@/components/ui";
 import { useData } from "@/context/DataProvider";
+import { useAiQuota } from "@/hooks/useAiQuota";
 import {
-  getAiQuota,
   importRecipe,
   NeedsTextError,
-  quotaText,
   suggestRecipes,
   type AiBudget,
   type AiDiet,
   type AiDifficulty,
   type AiExtra,
-  type AiQuota,
+  type AiImportInput,
   type AiTime,
   type IdeaOptions,
   type RecipeIdea,
 } from "@/lib/aiImport";
-import { classifyDishInput } from "@/lib/aiInput";
+import {
+  classifyDishInput,
+  cleanAdjustment,
+  withAdjustments,
+} from "@/lib/aiInput";
 import { UserFacingError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { setImportDraft } from "@/lib/importDraft";
-import {
-  toImportDraft,
-  type AiRecipe,
-  type DraftPrep,
-} from "@/lib/recipeImport";
+import { toImportDraft, type AiRecipe } from "@/lib/recipeImport";
 import {
   PLATFORM_ICON,
   PLATFORM_LABEL,
@@ -97,35 +97,16 @@ export default function ImportRecipeScreen() {
   return <SocialImport initialKind={kind} shared={params.shared === "1"} />;
 }
 
-/** Cota de IA do mês (null enquanto carrega ou para visitante). */
-function useAiQuota(isGuest: boolean) {
-  const [quota, setQuota] = useState<AiQuota | null>(null);
-  useEffect(() => {
-    if (isGuest) return;
-    let cancelled = false;
-    getAiQuota()
-      .then((q) => !cancelled && setQuota(q))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [isGuest]);
-  const remaining = quota ? Math.max(0, quota.quota - quota.used) : null;
-  // Segunda linha dos botões que gastam a cota ("Restam 12 usos este mês"), sem ponto final.
-  const note = quota ? quotaText(quota).replace(/\.$/, "") : null;
-  return { setQuota, outOfQuota: remaining === 0, note };
-}
-
-/** Abre o cadastro preenchido com a receita da IA. */
+/** Abre o cadastro preenchido com a receita da IA (com o pedido, para o "Gerar novamente"). */
 function useOpenDraft() {
   const data = useData();
   return (
     sheet: ReturnType<typeof useSheet>,
     recipe: AiRecipe,
-    kind: RecipeKind,
-    preps: DraftPrep[] = [],
+    request: AiImportInput,
   ) => {
-    setImportDraft(toImportDraft(recipe, data.catalog, kind, preps));
+    const { kind } = request;
+    setImportDraft({ ...toImportDraft(recipe, data.catalog, kind), request });
     haptic.success();
     sheet.close(() =>
       router.replace({
@@ -160,6 +141,10 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   const [generating, setGenerating] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [chosenIdea, setChosenIdea] = useState<RecipeIdea | null>(null);
+  // "Quer ajustar algo?" das ideias: o campo e os ajustes já aplicados (somam, o último prevalece).
+  // Valem para as próximas ideias e para a receita da ideia escolhida.
+  const [adjustment, setAdjustment] = useState("");
+  const [adjustments, setAdjustments] = useState<string[]>([]);
 
   const suggest = goal === "suggest";
 
@@ -181,14 +166,17 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
     go(index - 1);
   };
 
-  const options = (dishName: string): IdeaOptions => ({
+  const options = (
+    dishName: string,
+    applied: string[] = [...adjustments, adjustment],
+  ): IdeaOptions => ({
     goal: suggest ? "suggest" : "dish",
     dish: dishName,
     // Ingredientes e preparos não são mais escolhidos no wizard (o texto diz o que a pessoa quer).
     pantry: [],
     preps: [],
     // No "Tenho em mente" os detalhes vão junto com o nome do prato.
-    notes: suggest ? notes.trim() : "",
+    notes: suggest ? withAdjustments(notes, applied, MAX_NOTES) : "",
     time,
     difficulty,
     budget,
@@ -197,14 +185,13 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   });
 
   /** Pedido guiado (idea), receita colada (text) ou link (social, com o texto colado junto). */
-  const generate = async (
-    input: Omit<Parameters<typeof importRecipe>[0], "kind">,
-  ) => {
+  const generate = async (input: Omit<AiImportInput, "kind">) => {
     setGenerating(true);
     try {
-      const { recipe, usage } = await importRecipe({ kind, ...input });
+      const request: AiImportInput = { kind, ...input };
+      const { recipe, usage } = await importRecipe(request);
       quota.setQuota(usage);
-      openDraft(sheet, recipe, kind);
+      openDraft(sheet, recipe, request);
     } catch (e) {
       haptic.warning();
       if (e instanceof NeedsTextError) {
@@ -225,13 +212,19 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
 
   const loadIdeas = async (more: boolean) => {
     const exclude = more ? seen : [];
+    // "Gerar novas ideias": soma o ajuste do campo aos anteriores. Vindo da tela anterior, começa sem ajustes.
+    const applied = more
+      ? [...adjustments, cleanAdjustment(adjustment)].filter(Boolean)
+      : [];
     setSuggesting(true);
     setChosenIdea(null);
     if (!more) setIdeas([]);
     try {
-      const list = await suggestRecipes(kind, options(""), exclude);
+      const list = await suggestRecipes(kind, options("", applied), exclude);
       setIdeas(list);
       setSeen([...exclude, ...list.map((i) => i.name)]);
+      setAdjustments(applied);
+      setAdjustment("");
     } catch (e) {
       haptic.warning();
       toast.error(e, { title: "Não foi possível sugerir ideias" });
@@ -332,7 +325,7 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
                 )}
                 <Button
                   tint={KIND[kind].color}
-                  title={ideas.length ? "Outras ideias" : "Tentar de novo"}
+                  title={ideas.length ? "Gerar novas ideias" : "Tentar de novo"}
                   icon="refresh"
                   variant={ideas.length ? "ghost" : "secondary"}
                   loading={suggesting}
@@ -400,6 +393,8 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
                 selected={chosenIdea?.name ?? null}
                 generating={generating}
                 onSelect={chooseIdea}
+                adjustment={adjustment}
+                onAdjustment={setAdjustment}
               />
             )}
           </WizardTint>
@@ -450,14 +445,15 @@ function SocialImport({
       setLoading(true);
       setNeedsText(false);
       try {
-        const { recipe, usage } = await importRecipe({
+        const request: AiImportInput = {
           mode: "social",
           kind,
           url: url || undefined,
           text: body || undefined,
-        });
+        };
+        const { recipe, usage } = await importRecipe(request);
         quota.setQuota(usage);
-        openDraft(sheet, recipe, kind);
+        openDraft(sheet, recipe, request);
       } catch (e) {
         if (e instanceof NeedsTextError) setNeedsText(true);
         haptic.warning();

@@ -3,6 +3,7 @@
 //
 // A IA recebe o catálogo e deve usar os nomes exatos, mas aqui tudo é conferido de novo:
 // o que não casar com o catálogo vai para `unmatched`, para a pessoa resolver no formulário.
+import type { AiImportInput } from './aiImport.ts';
 import { blocksToHtml, type RichSpan } from './richText.ts';
 import { normalizeSearch, UNITS } from './shopping.ts';
 import type { Ingredient, RecipeKind } from './types.ts';
@@ -35,6 +36,8 @@ export type ImportDraft = {
   preparation: string;
   items: DraftItem[];
   unmatched: UnmatchedItem[];
+  /** Pedido que gerou o rascunho: o resumo do cadastro o usa no "Gerar novamente". */
+  request?: AiImportInput;
 };
 
 // ------------------------------------------------------------ ingredientes

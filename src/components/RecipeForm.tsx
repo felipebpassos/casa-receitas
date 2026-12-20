@@ -3,17 +3,22 @@ import { router, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useData } from '@/context/DataProvider';
+import { useAiQuota } from '@/hooks/useAiQuota';
 import { useFormValidation } from '@/hooks/useFormValidation';
+import { adjustRequest, importRecipe } from '@/lib/aiImport';
+import { cleanAdjustment } from '@/lib/aiInput';
 import { haptic } from '@/lib/haptics';
 import { newId, nowIso } from '@/lib/ids';
 import { listedOriginIds } from '@/lib/publicLibrary';
 import { loadLastPublish, saveLastPublish } from '@/lib/publishPreference';
 import { sanitizeRichText } from '@/lib/richText';
 import { allowedSubRecipes, UNITS } from '@/lib/shopping';
-import type { ImportDraft, UnmatchedItem } from '@/lib/recipeImport';
+import { toImportDraft, type ImportDraft, type UnmatchedItem } from '@/lib/recipeImport';
 import { PLATFORM_LABEL, parseSource } from '@/lib/source';
 import type { Ingredient, Recipe, RecipeKind } from '@/lib/types';
 import { NO_QUANTITY_UNIT, parseQuantity, recipeSchema, type FieldErrors } from '@/lib/validation';
+import { AdjustField } from './AiWizard';
+import { AiLoading } from './AiLoading';
 import { ItemPicker } from './ItemPicker';
 import { KIND, KindIcon } from './RecipeKind';
 import { RecipePreview, type PreviewSection } from './RecipePreview';
@@ -89,18 +94,19 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   const [preparation, setPreparation] = useState(initialPreparation);
   const [source, setSource] = useState(existing?.sourceUrl ?? draft?.sourceUrl ?? '');
   const [isPublic, setIsPublic] = useState(existing?.visibility === 'PUBLIC');
+  /** Itens do rascunho da IA → linhas do formulário. Preparo: só se ainda existir (pode ter sido apagado no meio do caminho). */
+  const draftRows = (d: ImportDraft): Row[] =>
+    d.items
+      .filter((i) => !i.subRecipeId || !!data.getRecipe(i.subRecipeId))
+      .map((i) => ({ key: newId(), ingredientId: i.ingredientId, subRecipeId: i.subRecipeId, name: i.name, quantity: i.quantity, unit: i.unit }));
+  const draftUnmatched = (d: ImportDraft) => d.unmatched.map((u) => ({ ...u, key: newId() }));
   const [rows, setRows] = useState<Row[]>(() =>
     existing || !draft
       ? toRows(existing, (i) => (i.ingredientId ? data.ingredientName(i.ingredientId) : data.getRecipe(i.subRecipeId!)?.name ?? 'Receita'))
-      : draft.items
-          // Preparo vindo da IA: só se ainda existir (pode ter sido apagado no meio do caminho).
-          .filter((i) => !i.subRecipeId || !!data.getRecipe(i.subRecipeId))
-          .map((i) => ({ key: newId(), ingredientId: i.ingredientId, subRecipeId: i.subRecipeId, name: i.name, quantity: i.quantity, unit: i.unit })),
+      : draftRows(draft),
   );
   // Ingredientes da IA que não estão no catálogo: a pessoa escolhe um equivalente ou remove.
-  const [unmatched, setUnmatched] = useState<(UnmatchedItem & { key: string })[]>(() =>
-    (draft?.unmatched ?? []).map((u) => ({ ...u, key: newId() })),
-  );
+  const [unmatched, setUnmatched] = useState<(UnmatchedItem & { key: string })[]>(() => (draft ? draftUnmatched(draft) : []));
   const [replacing, setReplacing] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -121,6 +127,47 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   const [editorSeed, setEditorSeed] = useState(initialPreparation);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const sheet = useSheet();
+
+  // "Gerar novamente" do resumo da IA: o pedido original + todos os ajustes pedidos, gerado do zero.
+  // Os ajustes somam a cada geração (se um contradizer outro, vale o último).
+  const request = draft?.request ?? null;
+  const quota = useAiQuota(!!request && !data.isGuest);
+  const [adjustment, setAdjustment] = useState('');
+  const [adjustments, setAdjustments] = useState<string[]>([]);
+  const [regenerating, setRegenerating] = useState(false);
+
+  /** Troca tudo pelo rascunho novo (o que foi editado à mão antes é substituído). */
+  const applyDraft = (d: ImportDraft) => {
+    const html = sanitizeRichText(d.preparation);
+    setName(d.name);
+    setDescription(d.description);
+    setPreparation(html);
+    setEditorSeed(html);
+    setSource(d.sourceUrl);
+    setRows(draftRows(d));
+    setUnmatched(draftUnmatched(d));
+    setReordering(false);
+  };
+
+  const regenerate = async () => {
+    if (!request || regenerating) return;
+    const applied = [...adjustments, cleanAdjustment(adjustment)].filter(Boolean);
+    setRegenerating(true);
+    try {
+      const { recipe, usage } = await importRecipe(adjustRequest(request, applied));
+      quota.setQuota(usage);
+      applyDraft(toImportDraft(recipe, data.catalog, kind));
+      setAdjustments(applied);
+      setAdjustment('');
+      haptic.success();
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    } catch (e) {
+      haptic.warning();
+      toast.error(e, { title: `Não foi possível gerar ${meta.the}` });
+    } finally {
+      setRegenerating(false);
+    }
+  };
 
   // Cadastro: o "publicar" começa com a última escolha feita (privado se nunca cadastrou).
   const touchedPublic = useRef(false);
@@ -642,10 +689,31 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
                 onEdit={editSection}
               />
             </View>
+            {request && !data.isGuest && (
+              <>
+                <AdjustField
+                  value={adjustment}
+                  onChange={setAdjustment}
+                  placeholder="Ex.: sem queijo, para 2 pessoas"
+                  editable={!regenerating}
+                />
+                <Button
+                  tint={meta.color}
+                  variant="secondary"
+                  icon="sparkles"
+                  title={regenerating ? `Montando ${meta.the}...` : 'Gerar novamente'}
+                  subtitle={quota.note}
+                  loading={regenerating}
+                  disabled={quota.outOfQuota || saving}
+                  onPress={regenerate}
+                />
+              </>
+            )}
           </>
         )}
       </Sheet>
       {itemPicker}
+      {request && <AiLoading visible={regenerating} kind={kind} variant="create" />}
     </>
   );
 }

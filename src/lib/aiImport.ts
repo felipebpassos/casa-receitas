@@ -1,5 +1,6 @@
 // Chamadas à IA (Edge Function import-recipe) e à cota mensal.
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
+import { withAdjustments } from './aiInput';
 import { serviceError, UserFacingError } from './errors';
 import type { AiRecipe } from './recipeImport';
 import { PLATFORM_LABEL, platformOf } from './source';
@@ -70,6 +71,22 @@ export async function getAiQuota(): Promise<AiQuota | null> {
   if (error) throw serviceError({ ...error, status });
   const row = (Array.isArray(data) ? data[0] : data) as AiQuota | undefined;
   return row ? { used: row.used, quota: row.quota } : null;
+}
+
+/** Limites do servidor para os detalhes do pedido guiado e para o texto colado. */
+const MAX_NOTES = 300;
+const MAX_TEXT = 8000;
+
+/**
+ * O mesmo pedido, com os ajustes pedidos somados (na ordem): a IA gera de novo do zero.
+ * Pedido guiado (prato ou ideia escolhida): os ajustes vão nos detalhes. Receita colada ou link: no fim do texto.
+ */
+export function adjustRequest(input: AiImportInput, adjustments: string[]): AiImportInput {
+  if (!adjustments.some((a) => a.trim())) return input;
+  if (input.mode === 'idea' && input.idea?.dish) {
+    return { ...input, idea: { ...input.idea, notes: withAdjustments(input.idea.notes, adjustments, MAX_NOTES) } };
+  }
+  return { ...input, text: withAdjustments(input.text ?? '', adjustments, MAX_TEXT) };
 }
 
 export async function importRecipe(input: AiImportInput): Promise<{ recipe: AiRecipe; usage: AiQuota }> {

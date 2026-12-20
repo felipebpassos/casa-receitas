@@ -26,7 +26,7 @@ import {
 } from "@/hooks/useReducedMotion";
 import type { AiBudget, AiDiet, AiDifficulty, AiExtra, AiTime, RecipeIdea } from "@/lib/aiImport";
 import { haptic } from "@/lib/haptics";
-import { classifyDishInput, type DishInput } from "@/lib/aiInput";
+import { classifyDishInput, MAX_ADJUSTMENT, type DishInput } from "@/lib/aiInput";
 import { PLATFORM_LABEL, parseSource } from "@/lib/source";
 import type { RecipeKind } from "@/lib/types";
 import { KIND } from "./RecipeKind";
@@ -756,6 +756,37 @@ function Thinking({ color }: { color: string }) {
   );
 }
 
+/**
+ * "Quer ajustar algo?": frase curta que vai junto do pedido quando a IA gera de novo.
+ * O mesmo campo nas ideias e no resumo da receita gerada.
+ */
+export function AdjustField({
+  value,
+  onChange,
+  placeholder,
+  editable = true,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  editable?: boolean;
+}) {
+  return (
+    <Field label="Quer ajustar algo?" optional>
+      <Input
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        accessibilityLabel="Quer ajustar algo?"
+        multiline
+        maxLength={MAX_ADJUSTMENT}
+        editable={editable}
+        textAlignVertical="top"
+      />
+    </Field>
+  );
+}
+
 export function IdeasStep({
   kind,
   ideas,
@@ -763,6 +794,8 @@ export function IdeasStep({
   selected,
   generating,
   onSelect,
+  adjustment,
+  onAdjustment,
 }: {
   kind: RecipeKind;
   ideas: RecipeIdea[];
@@ -772,6 +805,9 @@ export function IdeasStep({
   /** Gerando a ideia escolhida (mostra o carregando no card). */
   generating: boolean;
   onSelect: (idea: RecipeIdea) => void;
+  /** "Quer ajustar algo?": vai junto no "Gerar novas ideias" (e na receita da ideia escolhida). */
+  adjustment: string;
+  onAdjustment: (v: string) => void;
 }) {
   const tint = useTint();
   return (
@@ -812,6 +848,14 @@ export function IdeasStep({
             }
           />
         ))
+      )}
+      {ideas.length > 0 && (
+        <AdjustField
+          value={adjustment}
+          onChange={onAdjustment}
+          placeholder="Ex.: sem carne, algo mais rápido"
+          editable={!generating && !loading}
+        />
       )}
     </>
   );
