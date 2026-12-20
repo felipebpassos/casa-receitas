@@ -13,6 +13,7 @@ import { Button, styles } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/context/AuthProvider';
 import { DataProvider, useData } from '@/context/DataProvider';
 import { PantryProvider } from '@/context/PantryProvider';
+import { ShoppingListProvider } from '@/context/ShoppingListProvider';
 
 /** Telas apresentadas como folha (ver `Sheet`): sem cabeçalho nem animação nativa, fundo transparente. */
 const SHEET_OPTIONS = {
@@ -106,10 +107,12 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <DataProvider>
         <PantryProvider>
-          <Gate />
-          <UsernameGate />
-          <ConfirmHost />
-          <ToastHost />
+          <ShoppingListProvider>
+            <Gate />
+            <UsernameGate />
+            <ConfirmHost />
+            <ToastHost />
+          </ShoppingListProvider>
         </PantryProvider>
       </DataProvider>
     </AuthProvider>

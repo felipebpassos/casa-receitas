@@ -8,7 +8,7 @@ import { Highlighted } from './Highlighted';
 import { colors, radius, spacing } from './theme';
 import { IconButton, Input, styles } from './ui';
 
-/** Situação de um ingrediente do catálogo em relação à lista desta semana. */
+/** Situação de um ingrediente do catálogo em relação à lista de compras. */
 export type CatalogStatus = 'listed' | 'removed' | 'home' | null;
 
 const MAX_SUGGESTIONS = 5;

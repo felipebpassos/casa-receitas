@@ -61,7 +61,7 @@ export type MealPlan = {
 
 /**
  * Todos os dados do usuário (no celular ou na conta).
- * A lista de compras não entra aqui: fica só no celular (veja useShoppingList).
+ * A lista de compras não entra aqui: fica só no celular (veja ShoppingListProvider).
  */
 export type Snapshot = {
   recipes: Recipe[];

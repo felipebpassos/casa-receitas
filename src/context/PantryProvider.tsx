@@ -5,7 +5,7 @@ import { emptyPantry, pantryFromLegacyLists, type Pantry } from '@/lib/shopping'
 import { useAuth } from './AuthProvider';
 
 const keyFor = (userId: string | null) => `receitas-de-casa:pantry:v1:${userId ?? 'local'}`;
-/** Listas de compras, onde os riscos ficavam antes da despensa (ver useShoppingList). */
+/** Listas de compras por semana, onde os riscos ficavam antes da despensa (ver ShoppingListProvider). */
 const legacyListsKey = (userId: string | null) => `receitas-de-casa:shopping:v1:${userId ?? 'local'}`;
 
 type PantryState = {

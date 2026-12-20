@@ -53,7 +53,12 @@ export function weekdayName(iso: string): string {
 }
 
 export function weekLabel(weekStart: string): string {
-  return `${formatShort(weekStart)} a ${formatShort(addDays(weekStart, 6))}`;
+  return rangeLabel(weekStart, addDays(weekStart, 6));
+}
+
+/** "15/12 a 21/12"; um dia só: "15/12". */
+export function rangeLabel(start: string, end: string): string {
+  return start === end ? formatShort(start) : `${formatShort(start)} a ${formatShort(end)}`;
 }
 
 /** "Esta semana", "Próxima semana", "Em 3 semanas", "Semana passada"... */

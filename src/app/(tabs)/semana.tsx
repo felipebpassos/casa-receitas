@@ -1,34 +1,46 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { confirm } from '@/components/ConfirmDialog';
+import { ContinueListButton } from '@/components/ContinueListButton';
+import { NewShoppingListDialog } from '@/components/NewShoppingList';
 import { RecipePicker } from '@/components/RecipePicker';
 import { ShoppingListModal } from '@/components/ShoppingListModal';
 import { colors, spacing } from '@/components/theme';
 import { Button, Chip, IconButton, styles } from '@/components/ui';
 import { WeekNavigator } from '@/components/WeekNavigator';
 import { useData } from '@/context/DataProvider';
-import { usePantry } from '@/context/PantryProvider';
-import { useShoppingList } from '@/hooks/useShoppingList';
-import { addDays, formatShort, today, weekDays, weekStartOf, weekdayName } from '@/lib/dates';
-import { readyPrepsUsed, shoppingItems } from '@/lib/shopping';
+import { useShoppingList } from '@/context/ShoppingListProvider';
+import { addDays, formatShort, rangeLabel, today, weekDays, weekStartOf, weekdayName } from '@/lib/dates';
 
 export default function WeekScreen() {
   const data = useData();
   const [weekStart, setWeekStart] = useState(() => weekStartOf(today()));
   const [pickingFor, setPickingFor] = useState<string | null>(null);
+  const [choosingDays, setChoosingDays] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const pantry = usePantry();
-  const shopping = useShoppingList(weekStart);
+  const shopping = useShoppingList();
 
   const weekEnd = addDays(weekStart, 6);
   const plans = useMemo(() => data.mealPlans.filter((p) => p.date >= weekStart && p.date <= weekEnd), [data.mealPlans, weekStart, weekEnd]);
-  const planned = useMemo(() => plans.map((p) => ({ recipeId: p.recipeId, date: p.date })), [plans]);
-  const items = useMemo(() => shoppingItems(planned, data.needsContext, pantry.preps), [planned, data.needsContext, pantry.preps]);
-  const readyPreps = useMemo(() => readyPrepsUsed(planned, data.needsContext, pantry.preps), [planned, data.needsContext, pantry.preps]);
-
-  const listEmpty = items.length + readyPreps.length === 0;
   // Dias com receitas planejadas (de qualquer semana): pontinho no calendário.
   const plannedDates = useMemo(() => new Set(data.mealPlans.map((p) => p.date)), [data.mealPlans]);
+  const hasPlans = data.mealPlans.length > 0;
+
+  /** Gerar lista: com uma em andamento, pergunta antes (a atual será descartada); depois escolhe os dias. */
+  const generateList = () => {
+    const current = shopping.list;
+    if (!current) return setChoosingDays(true);
+    confirm({
+      title: 'Gerar uma nova lista?',
+      message: `Você tem uma lista de compras em andamento (${rangeLabel(current.start, current.end)}). Ao gerar uma nova, ela será descartada.`,
+      confirmText: 'Gerar nova',
+      destructive: true,
+      icon: 'cart-outline',
+      // Só depois que o diálogo sai: no iPhone, o próximo não abriria enquanto ele ainda está na tela.
+      afterConfirm: () => setChoosingDays(true),
+    });
+  };
 
   return (
     <View style={styles.screen}>
@@ -69,8 +81,10 @@ export default function WeekScreen() {
           })}
         </View>
 
-        <Button title="Gerar lista de compras" icon="cart-outline" onPress={() => setListOpen(true)} disabled={listEmpty} />
-        {listEmpty && <Text style={[styles.muted, { textAlign: 'center' }]}>Adicione receitas aos dias para gerar a lista de compras.</Text>}
+        <Button title="Nova lista de compras" icon="cart-outline" onPress={generateList} disabled={!hasPlans} />
+        {!hasPlans && <Text style={[styles.muted, { textAlign: 'center' }]}>Adicione receitas aos dias para gerar a lista de compras.</Text>}
+        {/* Lista não concluída: é por aqui que ela abre de novo. */}
+        <ContinueListButton onPress={() => setListOpen(true)} />
       </ScrollView>
 
       <RecipePicker
@@ -84,14 +98,9 @@ export default function WeekScreen() {
         }}
       />
 
-      <ShoppingListModal
-        visible={listOpen}
-        onClose={() => setListOpen(false)}
-        weekStart={weekStart}
-        items={items}
-        readyPreps={readyPreps}
-        shopping={shopping}
-      />
+      <NewShoppingListDialog visible={choosingDays} onClose={() => setChoosingDays(false)} onGenerated={() => setListOpen(true)} />
+
+      <ShoppingListModal visible={listOpen} onClose={() => setListOpen(false)} />
     </View>
   );
 }

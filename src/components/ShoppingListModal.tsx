@@ -2,9 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { usePantry } from '@/context/PantryProvider';
-import type { ShoppingList } from '@/hooks/useShoppingList';
+import { useShoppingList } from '@/context/ShoppingListProvider';
+import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useUndo } from '@/hooks/useUndo';
-import { weekdayName, weekLabel } from '@/lib/dates';
+import { formatShort, rangeLabel, weekdayName } from '@/lib/dates';
 import { haptic } from '@/lib/haptics';
 import { animateNextLayout } from '@/lib/layoutAnimation';
 import {
@@ -12,30 +13,29 @@ import {
   formatQuantity,
   normalizeSearch,
   shoppingListText,
+  visibleListItems,
+  type ActiveList,
   type IngredientUse,
   type ListExtra,
   type ReadyPrep,
   type ShoppingItem,
 } from '@/lib/shopping';
 import { BottomSheetModal } from './BottomSheetModal';
+import { ConfirmDialog, type ConfirmOptions } from './ConfirmDialog';
 import { ModalScreen } from './ModalScreen';
 import { KindIcon } from './RecipeKind';
 import { ShoppingAddField, type CatalogStatus } from './ShoppingAddField';
 import { colors, fonts, radius, spacing } from './theme';
+import { toast } from './Toast';
 import { Button, Checkbox, IconButton, styles } from './ui';
 import { UndoBar } from './UndoBar';
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-  weekStart: string;
-  /** Ingredientes do plano da semana, cada um uma vez. */
-  items: ShoppingItem[];
-  /** Preparos prontos (na despensa) usados nas receitas da semana: aparecem riscados. */
-  readyPreps: ReadyPrep[];
-  /** Itens avulsos da semana. */
-  shopping: ShoppingList;
 };
+
+const NO_LIST: Pick<ActiveList, 'extras' | 'removed'> = { extras: [], removed: [] };
 
 /**
  * Linha da lista: um ingrediente das receitas, um preparo pronto ou um item avulso (adicionado à mão).
@@ -51,22 +51,30 @@ type UndoValue = { type: 'prep' | 'removed'; id: string; name: string } | { type
 const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, 'pt-BR');
 
 /**
- * Lista de compras da semana em tela cheia: os ingredientes (sem quantidade total) e os itens avulsos,
- * juntos em ordem alfabética. Riscar um ingrediente é marcar na despensa (tem em casa ou já comprou)
- * e vale para as próximas semanas; os riscados vão para o fim. Preparos prontos da despensa aparecem
- * riscados, no lugar dos ingredientes deles. Tocar num item mostra onde ele é usado e quanto cada
- * receita leva; o quadrado é o único jeito de riscar.
+ * Lista de compras em andamento, em tela cheia (os dias são escolhidos antes, em NewShoppingListDialog):
+ * os ingredientes das receitas desses dias (sem quantidade total) e os itens avulsos, juntos em ordem
+ * alfabética. Riscar um ingrediente é marcar na despensa (tem em casa
+ * ou já comprou) e vale para as próximas listas; os riscados vão para o fim. Preparos prontos da
+ * despensa aparecem riscados, no lugar dos ingredientes deles. Tocar num item mostra onde ele é usado
+ * e quanto cada receita leva; o quadrado é o único jeito de riscar. "Concluir lista" encerra a lista.
  */
-export function ShoppingListModal({ visible, onClose, weekStart, items, readyPreps, shopping }: Props) {
+export function ShoppingListModal({ visible, onClose }: Props) {
   const pantry = usePantry();
-  const { extras, addExtra, toggleExtra, removeExtra, restoreExtra, removed, removeItem, restoreItem, restoreAll } = shopping;
+  const shopping = useShoppingList();
+  const { addExtra, toggleExtra, removeExtra, restoreExtra, removeItem, restoreItem, restoreAll } = shopping;
 
-  // Tirados pela lixeira não aparecem, não contam e não vão no texto compartilhado.
-  const listed = useMemo(() => items.filter((i) => !removed.has(i.ingredientId)), [items, removed]);
+  // Durante a animação de saída, continua mostrando o que estava na tela (ao concluir, a lista já acabou).
+  const [list, setList] = useState<ActiveList | null>(null);
+  if (visible && list !== shopping.list) setList(shopping.list);
+  const { items, readyPreps } = useShoppingItems(list);
+  const extras = list?.extras ?? NO_LIST.extras;
+  const removed = useMemo(() => new Set(list?.removed), [list?.removed]);
+
+  // Tirados pela lixeira não aparecem, não contam e não vão no texto compartilhado. Ingrediente
+  // adicionado à mão que depois entrou numa receita da lista vale a linha da receita.
+  const { listed, extras: shownExtras } = useMemo(() => visibleListItems(items, list ?? NO_LIST), [items, list]);
   const removedCount = items.length - listed.length;
   const listedIds = useMemo(() => new Set(listed.map((i) => i.ingredientId)), [listed]);
-  // Ingrediente adicionado à mão que depois entrou numa receita da semana: vale a linha da receita.
-  const shownExtras = useMemo(() => extras.filter((e) => !e.ingredientId || !listedIds.has(e.ingredientId)), [extras, listedIds]);
 
   const rows = useMemo<Row[]>(
     () => [
@@ -106,7 +114,7 @@ export function ShoppingListModal({ visible, onClose, weekStart, items, readyPre
     pantry.setPrep(row.id, false);
     undo.offer({ type: 'prep', id: row.id, name: row.name });
   };
-  /** Lixeira: o ingrediente sai só da lista desta semana (a receita e a despensa não mudam); o avulso é apagado. */
+  /** Lixeira: o ingrediente sai só desta lista (a receita e a despensa não mudam); o avulso é apagado. */
   const remove = (row: Row) => {
     haptic.tap();
     animateNextLayout();
@@ -140,8 +148,8 @@ export function ShoppingListModal({ visible, onClose, weekStart, items, readyPre
   // O que falta fica em cima (abaixo do campo de adicionar); os riscados descem para o fim.
   const pendingRows = rows.filter((r) => !r.checked).sort(byName);
   const doneRows = rows.filter((r) => r.checked).sort(byName);
-  const renderRows = (list: Row[]) =>
-    list.map((row, idx) => (
+  const renderRows = (group: Row[]) =>
+    group.map((row, idx) => (
       <View key={`${row.kind}:${row.id}`}>
         {idx > 0 && <View style={styles.separator} />}
         <ItemRow
@@ -156,16 +164,33 @@ export function ShoppingListModal({ visible, onClose, weekStart, items, readyPre
       </View>
     ));
 
-  const title = `Lista de compras — semana de ${weekLabel(weekStart)}`;
-  const shareText = shoppingListText(title, listed, pantry.ingredients, shownExtras);
+  const period = list ? rangeLabel(list.start, list.end) : '';
+  const shareText = shoppingListText(`Lista de compras — ${period}`, listed, pantry.ingredients, shownExtras);
   const share = () => Share.share({ message: shareText }).catch(() => undefined);
+
+  // Concluir pede confirmação (dentro deste modal: no iPhone, o diálogo não aparece por cima dele de fora).
+  const [finishing, setFinishing] = useState<ConfirmOptions | null>(null);
+  const askFinish = () => {
+    const missing = total - done;
+    setFinishing({
+      title: 'Concluir a lista de compras?',
+      message: `${missing === 0 ? '' : missing === 1 ? 'Ainda falta 1 item. ' : `Ainda faltam ${missing} itens. `}A lista vai ser encerrada.`,
+      confirmText: 'Concluir',
+      icon: 'checkmark-done-outline',
+      afterConfirm: () => {
+        onClose();
+        shopping.finish();
+        toast.success('Lista de compras concluída', 'Quando precisar, gere uma nova na aba Semana.');
+      },
+    });
+  };
 
   return (
     <ModalScreen
       visible={visible}
       title="Lista de compras"
       icon="cart-outline"
-      subtitle={`Semana de ${weekLabel(weekStart)}`}
+      subtitle={period ? `Receitas de ${period}` : undefined}
       onClose={onClose}
       actions={
         <>
@@ -174,77 +199,92 @@ export function ShoppingListModal({ visible, onClose, weekStart, items, readyPre
         </>
       }
     >
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
-        {allDone ? (
-          <View style={local.allDone} accessibilityLiveRegion="polite">
-            <Ionicons name="checkmark-circle" size={28} color={colors.success} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={local.allDoneTitle}>Você já tem tudo</Text>
-              <Text style={styles.muted}>Nada para comprar nesta semana.</Text>
+      {/* Rolagem e aviso de Desfazer juntos: o aviso fica acima do botão de concluir. */}
+      <View style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
+          {allDone ? (
+            <View style={local.allDone} accessibilityLiveRegion="polite">
+              <Ionicons name="checkmark-circle" size={28} color={colors.success} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={local.allDoneTitle}>Você já tem tudo</Text>
+                <Text style={styles.muted}>Nada para comprar nesta lista. Toque em “Concluir lista” para encerrá-la.</Text>
+              </View>
             </View>
-          </View>
-        ) : (
-          <Text style={styles.muted}>
-            Risque o que você já tem em casa ou já pegou no mercado. Toque no item para ver em quais receitas ele é usado.
-          </Text>
-        )}
-        <Text style={[styles.label, { marginTop: spacing.sm }]}>Falta comprar</Text>
-        {/* Campo de adicionar no topo: as sugestões abrem logo embaixo, sem precisar rolar. */}
-        <View style={[styles.card, { padding: 0 }]}>
-          <ShoppingAddField
-            statusOf={catalogStatus}
-            hasItemNamed={hasItemNamed}
-            onAddFree={(name) => {
-              added();
-              addExtra(name, null, null);
-            }}
-            onAddIngredient={(ingredient) => {
-              added();
-              addExtra(ingredient.name, null, null, ingredient.id);
-            }}
-            onRestore={(id) => {
-              added();
-              restoreItem(id);
-            }}
-          />
-          {pendingRows.length > 0 && <View style={styles.separator} />}
-          {renderRows(pendingRows)}
-        </View>
-        {removedCount > 0 && (
-          <Pressable
-            onPress={() => {
-              animateNextLayout();
-              restoreAll();
-            }}
-            accessibilityRole="button"
-            hitSlop={8}
-            style={({ pressed }) => [local.restore, pressed && { opacity: 0.6 }]}
-          >
+          ) : (
             <Text style={styles.muted}>
-              {removedCount === 1 ? '1 item tirado desta lista. ' : `${removedCount} itens tirados desta lista. `}
-              <Text style={local.restoreAction}>Mostrar de novo</Text>
+              Risque o que você já tem em casa ou já pegou no mercado. Toque no item para ver em quais receitas ele é usado.
             </Text>
-          </Pressable>
-        )}
+          )}
+          <Text style={[styles.label, { marginTop: spacing.sm }]}>Falta comprar</Text>
+          {/* Campo de adicionar no topo: as sugestões abrem logo embaixo, sem precisar rolar. */}
+          <View style={[styles.card, { padding: 0 }]}>
+            <ShoppingAddField
+              statusOf={catalogStatus}
+              hasItemNamed={hasItemNamed}
+              onAddFree={(name) => {
+                added();
+                addExtra(name, null, null);
+              }}
+              onAddIngredient={(ingredient) => {
+                added();
+                addExtra(ingredient.name, null, null, ingredient.id);
+              }}
+              onRestore={(id) => {
+                added();
+                restoreItem(id);
+              }}
+            />
+            {pendingRows.length > 0 && <View style={styles.separator} />}
+            {renderRows(pendingRows)}
+          </View>
+          {removedCount > 0 && (
+            <Pressable
+              onPress={() => {
+                animateNextLayout();
+                restoreAll();
+              }}
+              accessibilityRole="button"
+              hitSlop={8}
+              style={({ pressed }) => [local.restore, pressed && { opacity: 0.6 }]}
+            >
+              <Text style={styles.muted}>
+                {removedCount === 1 ? '1 item tirado desta lista. ' : `${removedCount} itens tirados desta lista. `}
+                <Text style={local.restoreAction}>Mostrar de novo</Text>
+              </Text>
+            </Pressable>
+          )}
 
-        {/* Riscados por último: o que falta e o campo de adicionar ficam à vista. */}
-        {doneRows.length > 0 && (
-          <>
-            <Text style={[styles.label, { marginTop: spacing.sm }]}>Já tenho</Text>
-            <View style={[styles.card, { padding: 0 }]}>{renderRows(doneRows)}</View>
-          </>
-        )}
-      </ScrollView>
+          {/* Riscados por último: o que falta e o campo de adicionar ficam à vista. */}
+          {doneRows.length > 0 && (
+            <>
+              <Text style={[styles.label, { marginTop: spacing.sm }]}>Já tenho</Text>
+              <View style={[styles.card, { padding: 0 }]}>{renderRows(doneRows)}</View>
+            </>
+          )}
+        </ScrollView>
 
-      {undo.pending && (
-        <UndoBar
-          key={undo.pending.seq}
-          title={undo.pending.value.type === 'prep' ? `${undo.pending.value.name} saiu da despensa` : `${undo.pending.value.name} saiu da lista`}
-          message={UNDO_MESSAGE[undo.pending.value.type]}
-          onUndo={undoLast}
-          onClose={undo.dismiss}
+        {undo.pending && (
+          <UndoBar
+            key={undo.pending.seq}
+            title={undo.pending.value.type === 'prep' ? `${undo.pending.value.name} saiu da despensa` : `${undo.pending.value.name} saiu da lista`}
+            message={UNDO_MESSAGE[undo.pending.value.type]}
+            onUndo={undoLast}
+            onClose={undo.dismiss}
+          />
+        )}
+      </View>
+
+      <View style={[styles.bottomBar, { paddingBottom: spacing.md }]}>
+        <Button
+          title="Concluir lista"
+          icon="checkmark-done-outline"
+          // Com tudo riscado, concluir é o próximo passo: o botão ganha destaque.
+          variant={allDone ? 'primary' : 'secondary'}
+          onPress={askFinish}
         />
-      )}
+      </View>
+
+      <ConfirmDialog options={finishing} onClose={() => setFinishing(null)} />
 
       <DetailSheet
         row={detailRow}
@@ -261,7 +301,7 @@ export function ShoppingListModal({ visible, onClose, weekStart, items, readyPre
 
 const UNDO_MESSAGE: Record<UndoValue['type'], string | undefined> = {
   prep: 'Os ingredientes dele voltaram para a lista.',
-  removed: 'Só nesta semana: a receita continua igual.',
+  removed: 'Só nesta lista: a receita continua igual.',
   extra: undefined,
 };
 
@@ -309,10 +349,10 @@ function ItemRow({ row, onToggle, onOpen, onRemove }: { row: Row; onToggle: () =
   );
 }
 
-/** "qua, sex" */
-const dayList = (dates: string[]) => dates.map((d) => weekdayName(d).slice(0, 3).toLowerCase()).join(', ');
+/** "qua 17/12, sex 19/12" (com a data: a lista pode passar de uma semana). */
+const dayList = (dates: string[]) => dates.map((d) => `${weekdayName(d).slice(0, 3).toLowerCase()} ${formatShort(d)}`).join(', ');
 
-/** "Preparo usado em Lasanha · sex" */
+/** "Preparo usado em Lasanha · sex 19/12" */
 function usageCaption(u: IngredientUse): string {
   const parts: string[] = [];
   if (u.partOf.length) parts.push(`${u.planned ? 'Também usado em' : 'Preparo usado em'} ${u.partOf.join(', ')}`);
@@ -321,7 +361,7 @@ function usageCaption(u: IngredientUse): string {
 }
 
 /**
- * Detalhes do item: onde é usado na semana (receitas e preparos, em que dias) e quanto cada um leva.
+ * Detalhes do item: onde é usado na lista (receitas e preparos, em que dias) e quanto cada um leva.
  * Item avulso não está em receita nenhuma: diz isso e dá para apagar (mesmo riscado).
  */
 function DetailSheet({
@@ -354,7 +394,7 @@ function DetailSheet({
     kind === 'prep'
       ? 'Preparo pronto na sua despensa: os ingredientes dele não entram na lista.'
       : kind === 'extra'
-        ? 'Não está em nenhuma receita ou preparo da semana: foi você que adicionou à lista.'
+        ? 'Não está em nenhuma receita ou preparo desses dias: foi você que adicionou à lista.'
         : 'Aparece em';
 
   return (

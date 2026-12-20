@@ -34,8 +34,8 @@ type Row =
 type PickRowData = Extract<Row, { type: 'pick' }>;
 type CategoryRowData = Extract<Row, { type: 'category' }>;
 
-/** O que saiu da estante, para o aviso de Desfazer. `inWeek`: entra numa receita da semana. */
-type Removal = { kind: Kind; id: string; name: string; inWeek: boolean };
+/** O que saiu da estante, para o aviso de Desfazer. `inList`: está na lista de compras em andamento. */
+type Removal = { kind: Kind; id: string; name: string; inList: boolean };
 
 const ADD_LABEL = 'Adicionar à despensa';
 const NO_PREPS = 'Você ainda não tem preparos. Cadastre um no + do caderno (escolha Preparo). Ex.: arroz, molho de tomate.';
@@ -50,7 +50,7 @@ const NO_PREPS = 'Você ainda não tem preparos. Cadastre um no + do caderno (es
 export function PantryView({
   items,
 }: {
-  /** Ingredientes do plano desta semana (os mesmos da lista de compras): ao tirar um deles, o aviso diz que ele volta para a lista. */
+  /** Ingredientes da lista de compras em andamento (vazio sem lista): ao tirar um deles, o aviso diz que ele volta para a lista. */
   items: ShoppingItem[];
 }) {
   const { catalog, recipes, getIngredient } = useData();
@@ -67,7 +67,7 @@ export function PantryView({
   const preps = useMemo(() => recipes.filter((r) => r.kind === 'PREP').sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), [recipes]);
   const ownedIngredients = useMemo(() => catalog.filter((i) => pantry.ingredients.has(i.id)), [catalog, pantry.ingredients]);
   const ownedPreps = useMemo(() => preps.filter((r) => pantry.preps.has(r.id)), [preps, pantry.preps]);
-  const weekIds = useMemo(() => new Set(items.map((i) => i.ingredientId)), [items]);
+  const listIds = useMemo(() => new Set(items.map((i) => i.ingredientId)), [items]);
   const starter = useMemo(() => STARTER_KIT.flatMap((id) => getIngredient(id) ?? []), [getIngredient]);
   const q = normalizeSearch(query);
 
@@ -132,7 +132,7 @@ export function PantryView({
     haptic.tap();
     animateNextLayout();
     setHave(kind, entry.id, false);
-    undo.offer({ kind, id: entry.id, name: entry.name, inWeek: kind === 'ingredient' && weekIds.has(entry.id) });
+    undo.offer({ kind, id: entry.id, name: entry.name, inList: kind === 'ingredient' && listIds.has(entry.id) });
   };
   const undoRemove = () => {
     const r = undo.pending?.value;
@@ -283,7 +283,7 @@ export function PantryView({
         <UndoBar
           key={pending.seq}
           title={`${pending.value.name} saiu da despensa`}
-          message={pending.value.inWeek ? 'Voltou para a lista de compras da semana.' : undefined}
+          message={pending.value.inList ? 'Voltou para a lista de compras.' : undefined}
           onUndo={undoRemove}
           onClose={undo.dismiss}
         />

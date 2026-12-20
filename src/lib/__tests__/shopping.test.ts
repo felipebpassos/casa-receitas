@@ -2,17 +2,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  activeListFromLegacy,
   allowedSubRecipes,
   formatAmounts,
   formatQuantity,
   inferKind,
   normalizeSearch,
   pantryFromLegacyLists,
-  pruneWeeks,
+  parseActiveList,
   readyPrepsUsed,
   searchByName,
   shoppingItems,
   shoppingListText,
+  visibleListItems,
   type NeedsContext,
   type RecipeLike,
   type ShoppingItem,
@@ -244,10 +246,43 @@ test('formatQuantity flexiona a unidade no plural a partir de 2 e mostra kg e l'
   assert.equal(formatQuantity(2000, 'ml'), '2 l');
 });
 
-test('listas de semanas passadas são descartadas', () => {
-  const week = { extras: [], removed: [] };
-  const store = { '2026-11-02': week, '2026-11-09': week, '2026-11-16': week };
-  assert.deepEqual(Object.keys(pruneWeeks(store, '2026-11-09')), ['2026-11-09', '2026-11-16']);
+test('lista salva no celular: sem os dias certos não há lista; itens estranhos são descartados', () => {
+  const extra = { id: 'e1', name: 'Detergente', quantity: null, unit: null, checked: false };
+  assert.deepEqual(parseActiveList({ start: SEG, end: SEX, extras: [extra, { name: 'sem id' }], removed: ['alho', 3] }), {
+    start: SEG,
+    end: SEX,
+    extras: [extra],
+    removed: ['alho'],
+  });
+  assert.deepEqual(parseActiveList({ start: SEG, end: SEG }), { start: SEG, end: SEG, extras: [], removed: [] });
+  assert.equal(parseActiveList(null), null);
+  assert.equal(parseActiveList({ start: SEX, end: SEG }), null);
+  assert.equal(parseActiveList({ start: '23/11', end: SEX }), null);
+});
+
+test('listas por semana antigas: a desta semana vira a lista em andamento, se tinha algo mexido', () => {
+  const extra = { id: 'e1', name: 'Detergente', quantity: null, unit: null, checked: true };
+  const store = {
+    '2026-11-16': { extras: [extra], removed: [] },
+    '2026-11-23': { extras: [], removed: ['alho'] },
+    '2026-11-30': { extras: [extra], removed: [] },
+  };
+  assert.deepEqual(activeListFromLegacy(store, '2026-11-23', '2026-11-29'), { start: '2026-11-23', end: '2026-11-29', extras: [], removed: ['alho'] });
+  assert.equal(activeListFromLegacy({ '2026-11-23': { extras: [], removed: [] } }, '2026-11-23', '2026-11-29'), null);
+  assert.equal(activeListFromLegacy({}, '2026-11-23', '2026-11-29'), null);
+});
+
+test('itens da lista: tirados não aparecem, avulso igual a ingrediente da lista vale uma vez', () => {
+  const items = shoppingItems([{ recipeId: 'lasanha', date: QUA }], ctx(all));
+  const extras = [
+    { id: 'e1', name: 'Detergente', quantity: null, unit: null, checked: false },
+    { id: 'e2', name: 'Mussarela', quantity: null, unit: null, checked: false, ingredientId: 'mussarela' },
+    { id: 'e3', name: 'Ovo', quantity: null, unit: null, checked: true, ingredientId: 'ovo' },
+  ];
+  const list = { extras, removed: ['cebola'] };
+  const { listed, extras: shown } = visibleListItems(items, list);
+  assert.deepEqual(listed.map((i) => i.ingredientId), ['carne', 'massa', 'mussarela', 'tomate']);
+  assert.deepEqual(shown.map((e) => e.id), ['e1', 'e3']);
 });
 
 test('só preparos (sem outros preparos dentro) podem virar ingrediente, e nunca de si mesmos', () => {

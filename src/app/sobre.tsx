@@ -21,7 +21,7 @@ const MAIN_FAQ: FaqItem[] = [
   {
     question: 'Como planejar a semana e gerar a lista de compras?',
     answer:
-      'Na aba Semana, toque no + ao lado de cada dia para escolher uma receita (ou use "Adicionar à semana" na página da receita). Com os dias preenchidos, toque em "Gerar lista de compras": os ingredientes de todas as receitas da semana são juntados em uma lista só, e o que já está na sua despensa aparece riscado.',
+      'Na aba Semana, toque no + ao lado de cada dia para escolher uma receita (ou use "Adicionar à semana" na página da receita). Com os dias preenchidos, toque em "Nova lista de compras" e confira o período (já vem de hoje até domingo): os ingredientes das receitas desses dias são juntados em uma lista só, e o que já está na sua despensa aparece riscado. A lista fica em andamento (o botão "Continuar lista", na aba Semana, abre ela de novo) até você tocar em "Concluir lista".',
   },
   {
     question: 'Como salvar receitas de outras pessoas?',

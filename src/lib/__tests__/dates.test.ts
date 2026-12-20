@@ -1,7 +1,13 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMonths, monthLabel, monthWeeks, startOfMonth } from '../dates.ts';
+import { addMonths, monthLabel, monthWeeks, rangeLabel, startOfMonth, weekLabel } from '../dates.ts';
+
+test('rótulo do intervalo de dias (virando o ano)', () => {
+  assert.equal(rangeLabel('2026-12-15', '2026-12-21'), '15/12 a 21/12');
+  assert.equal(rangeLabel('2026-12-15', '2026-12-15'), '15/12');
+  assert.equal(weekLabel('2026-12-28'), '28/12 a 03/01');
+});
 
 test('início do mês e meses seguintes/anteriores (virando o ano)', () => {
   assert.equal(startOfMonth('2026-11-27'), '2026-11-01');

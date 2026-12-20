@@ -272,7 +272,7 @@ export const emptyPantry = (): Pantry => ({ ingredients: [], preps: [] });
 
 /**
  * Item avulso da lista (detergente etc.). Pode ser um ingrediente do catálogo escolhido na busca
- * (`ingredientId`), fora das receitas da semana; riscá-lo também marca na despensa.
+ * (`ingredientId`), fora das receitas da lista; riscá-lo também marca na despensa.
  */
 export type ListExtra = {
   id: string;
@@ -285,19 +285,47 @@ export type ListExtra = {
 };
 
 /**
- * Estado da lista de uma semana: os itens avulsos e os ingredientes tirados da lista (lixeira),
- * só nesta semana. Os riscos dos ingredientes são a despensa.
+ * Lista de compras em andamento (uma por vez): os dias cujas receitas entram nela (`start` a `end`,
+ * os dois inclusive), os itens avulsos e os ingredientes tirados da lista pela lixeira (só nela; a
+ * receita não muda). Os riscos dos ingredientes são a despensa. Fica até a pessoa concluir a lista
+ * ou gerar outra no lugar.
  */
-export type WeekList = { extras: ListExtra[]; removed: string[] };
+export type ActiveList = { start: string; end: string; extras: ListExtra[]; removed: string[] };
 
-/** Listas salvas no celular, por início da semana. */
-export type ListStore = Record<string, WeekList>;
+export const newActiveList = (start: string, end: string): ActiveList => ({ start, end, extras: [], removed: [] });
 
-export const emptyWeekList = (): WeekList => ({ extras: [], removed: [] });
+const isISODate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-/** Descarta as listas de semanas que já passaram. */
-export function pruneWeeks(store: ListStore, currentWeekStart: string): ListStore {
-  return Object.fromEntries(Object.entries(store).filter(([week]) => week >= currentWeekStart));
+/** Lista lida do celular: sem os dias certos, não há lista; itens fora do formato são descartados. */
+export function parseActiveList(value: unknown): ActiveList | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<Record<keyof ActiveList, unknown>>;
+  if (!isISODate(v.start) || !isISODate(v.end) || v.end < v.start) return null;
+  const extras = Array.isArray(v.extras) ? v.extras.filter((e): e is ListExtra => typeof e?.id === 'string' && typeof e?.name === 'string') : [];
+  const removed = Array.isArray(v.removed) ? v.removed.filter((id): id is string => typeof id === 'string') : [];
+  return { start: v.start, end: v.end, extras, removed };
+}
+
+/**
+ * Quem usava as listas por semana (antes da lista em andamento): a desta semana vira a lista em
+ * andamento se a pessoa tinha mexido nela (item avulso ou ingrediente tirado). As outras são descartadas.
+ */
+export function activeListFromLegacy(store: Record<string, { extras?: unknown; removed?: unknown } | null>, currentWeekStart: string, currentWeekEnd: string): ActiveList | null {
+  const week = store[currentWeekStart];
+  const list = parseActiveList({ start: currentWeekStart, end: currentWeekEnd, extras: week?.extras, removed: week?.removed });
+  return list && (list.extras.length || list.removed.length) ? list : null;
+}
+
+/**
+ * O que aparece na lista: os ingredientes que não foram tirados pela lixeira e os itens avulsos.
+ * Avulso escolhido no catálogo que também está numa receita da lista vale a linha da receita.
+ */
+export function visibleListItems(items: ShoppingItem[], list: Pick<ActiveList, 'extras' | 'removed'>) {
+  const removed = new Set(list.removed);
+  const listed = items.filter((i) => !removed.has(i.ingredientId));
+  const listedIds = new Set(listed.map((i) => i.ingredientId));
+  const extras = list.extras.filter((e) => !e.ingredientId || !listedIds.has(e.ingredientId));
+  return { listed, extras };
 }
 
 /**
