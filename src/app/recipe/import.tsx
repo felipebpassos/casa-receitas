@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   DetailsStep,
@@ -21,6 +21,7 @@ import { colors, fonts, radius, spacing } from "@/components/theme";
 import { toast } from "@/components/Toast";
 import { Button, Field, Input, Segmented, styles } from "@/components/ui";
 import { useData } from "@/context/DataProvider";
+import { usePantry } from "@/context/PantryProvider";
 import { useAiQuota } from "@/hooks/useAiQuota";
 import {
   importRecipe,
@@ -43,7 +44,8 @@ import {
 import { UserFacingError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { setImportDraft } from "@/lib/importDraft";
-import { toImportDraft, type AiRecipe } from "@/lib/recipeImport";
+import { groupByCategory, MAX_AI_PREPS, pantryForAi } from "@/lib/pantry";
+import { requestPreps, toImportDraft, type AiRecipe } from "@/lib/recipeImport";
 import {
   PLATFORM_ICON,
   PLATFORM_LABEL,
@@ -97,7 +99,10 @@ export default function ImportRecipeScreen() {
   return <SocialImport initialKind={kind} shared={params.shared === "1"} />;
 }
 
-/** Abre o cadastro preenchido com a receita da IA (com o pedido, para o "Gerar novamente"). */
+/**
+ * Abre o cadastro preenchido com a receita da IA (com o pedido, para o "Gerar novamente").
+ * Os preparos da despensa que foram no pedido viram subreceitas.
+ */
 function useOpenDraft() {
   const data = useData();
   return (
@@ -106,7 +111,8 @@ function useOpenDraft() {
     request: AiImportInput,
   ) => {
     const { kind } = request;
-    setImportDraft({ ...toImportDraft(recipe, data.catalog, kind), request });
+    const preps = requestPreps(request, data.recipes);
+    setImportDraft({ ...toImportDraft(recipe, data.catalog, kind, preps), request });
     haptic.success();
     sheet.close(() =>
       router.replace({
@@ -145,8 +151,26 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   // Valem para as próximas ideias e para a receita da ideia escolhida.
   const [adjustment, setAdjustment] = useState("");
   const [adjustments, setAdjustments] = useState<string[]>([]);
+  // "Se basear com o que tenho em casa" (só no "Quero ideias").
+  const pantry = usePantry();
+  const [usePantryItems, setUsePantryItems] = useState(false);
 
   const suggest = goal === "suggest";
+
+  // O que tem em casa, na ordem das seções da despensa. Preparo não leva outro preparo: só em receitas.
+  const home = useMemo(() => {
+    const ingredients = groupByCategory(data.catalog.filter((i) => pantry.ingredients.has(i.id))).flatMap((s) => s.items);
+    const preps =
+      kind === "RECIPE"
+        ? data.recipes
+            .filter((r) => r.kind === "PREP" && pantry.preps.has(r.id))
+            .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+        : [];
+    return { ingredients, preps };
+  }, [data.catalog, data.recipes, pantry.ingredients, pantry.preps, kind]);
+  const hasHome = home.ingredients.length + home.preps.length > 0;
+  // Despensa esvaziada (em outra tela) desliga o checkbox.
+  const withPantry = suggest && usePantryItems && hasHome;
 
   const steps = stepsFor(goal);
   const step = steps[index] ?? "goal";
@@ -172,9 +196,9 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
   ): IdeaOptions => ({
     goal: suggest ? "suggest" : "dish",
     dish: dishName,
-    // Ingredientes e preparos não são mais escolhidos no wizard (o texto diz o que a pessoa quer).
-    pantry: [],
-    preps: [],
+    // Só no "Quero ideias" com o checkbox: o que tem em casa (a IA pode incluir algum item que falte).
+    pantry: withPantry ? pantryForAi(home.ingredients) : [],
+    preps: withPantry ? home.preps.slice(0, MAX_AI_PREPS).map((p) => p.name) : [],
     // No "Tenho em mente" os detalhes vão junto com o nome do prato.
     notes: suggest ? withAdjustments(notes, applied, MAX_NOTES) : "",
     time,
@@ -383,6 +407,16 @@ function IdeaWizard({ kind }: { kind: RecipeKind }) {
                 onDiets={setDiets}
                 extras={extras}
                 onExtras={setExtras}
+                pantry={
+                  suggest && hasHome
+                    ? {
+                        checked: usePantryItems,
+                        onChange: setUsePantryItems,
+                        ingredients: home.ingredients.map((i) => i.name),
+                        preps: home.preps.map((p) => p.name),
+                      }
+                    : null
+                }
               />
             )}
             {step === "ideas" && (

@@ -13,7 +13,7 @@ import { listedOriginIds } from '@/lib/publicLibrary';
 import { loadLastPublish, saveLastPublish } from '@/lib/publishPreference';
 import { sanitizeRichText } from '@/lib/richText';
 import { allowedSubRecipes, UNITS } from '@/lib/shopping';
-import { toImportDraft, type ImportDraft, type UnmatchedItem } from '@/lib/recipeImport';
+import { requestPreps, toImportDraft, type ImportDraft, type UnmatchedItem } from '@/lib/recipeImport';
 import { PLATFORM_LABEL, parseSource } from '@/lib/source';
 import type { Ingredient, Recipe, RecipeKind } from '@/lib/types';
 import { NO_QUANTITY_UNIT, parseQuantity, recipeSchema, type FieldErrors } from '@/lib/validation';
@@ -156,7 +156,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
     try {
       const { recipe, usage } = await importRecipe(adjustRequest(request, applied));
       quota.setQuota(usage);
-      applyDraft(toImportDraft(recipe, data.catalog, kind));
+      applyDraft(toImportDraft(recipe, data.catalog, kind, requestPreps(request, data.recipes)));
       setAdjustments(applied);
       setAdjustment('');
       haptic.success();

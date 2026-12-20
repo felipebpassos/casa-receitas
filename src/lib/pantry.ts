@@ -20,6 +20,30 @@ export const STARTER_KIT: readonly string[] = [
   '86848169-283e-42cb-921c-efe72c0e01d3', // Água quente
 ];
 
+/** O que a IA já considera que toda casa tem (ver o prompt de import-recipe): não vai na lista da despensa. */
+const ASSUMED_STAPLES: ReadonlySet<string> = new Set([
+  '0af00cd4-f4ec-46fd-b033-9e431af611fb', // Sal
+  'a1d5e691-d889-4942-9072-25c70db126d2', // Óleo
+  '38dd0d98-6885-4d46-b43c-1b43851441b9', // Azeite
+  '03b53493-fc90-4910-9b40-a2a48fba1faa', // Pimenta-do-reino
+  '886539a9-58f2-4376-87d5-01d1aecf7d62', // Água
+  '86848169-283e-42cb-921c-efe72c0e01d3', // Água quente
+]);
+
+/** Limites do servidor para a despensa mandada à IA. */
+export const MAX_AI_PANTRY = 30;
+export const MAX_AI_PREPS = 10;
+
+/**
+ * Ingredientes da despensa para o "Quero ideias": sem o que a IA já considera que tem,
+ * na ordem das seções (Básico por último) e no limite do servidor.
+ */
+export function pantryForAi<T extends { id: string; name: string; category: IngredientCategory }>(owned: T[], max = MAX_AI_PANTRY): string[] {
+  return groupByCategory(owned.filter((i) => !ASSUMED_STAPLES.has(i.id)))
+    .flatMap((shelf) => shelf.items.map((i) => i.name))
+    .slice(0, max);
+}
+
 /** Uma seção da despensa: a categoria e os itens dela. */
 export type Shelf<T> = { category: IngredientCategory; items: T[] };
 

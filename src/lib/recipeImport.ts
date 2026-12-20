@@ -27,6 +27,13 @@ export type DraftItem = { ingredientId: string | null; subRecipeId: string | nul
 export type DraftPrep = { id: string; name: string };
 export type UnmatchedItem = { rawName: string; quantity: string; unit: string | null };
 
+/** Preparos que foram junto no pedido (despensa no "Quero ideias"), para virarem subreceitas no rascunho. */
+export function requestPreps(request: AiImportInput | null | undefined, recipes: { id: string; name: string; kind: RecipeKind }[]): DraftPrep[] {
+  const names = new Set(request?.idea?.preps ?? []);
+  if (!names.size) return [];
+  return recipes.filter((r) => r.kind === 'PREP' && names.has(r.name)).map((r) => ({ id: r.id, name: r.name }));
+}
+
 export type ImportDraft = {
   kind: RecipeKind;
   name: string;

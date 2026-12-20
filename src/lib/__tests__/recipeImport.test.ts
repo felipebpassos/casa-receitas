@@ -6,6 +6,7 @@ import {
   matchIngredient,
   normalizeUnitName,
   parseLooseQuantity,
+  requestPreps,
   stepsToHtml,
   toImportDraft,
   type AiRecipe,
@@ -163,4 +164,17 @@ test('toImportDraft: sem quantidade vira "a gosto"', () => {
   assert.deepEqual(draft.items, [{ ingredientId: 'acucar', subRecipeId: null, name: 'Açúcar', quantity: '', unit: 'a gosto' }]);
   assert.equal(draft.preparation, '');
   assert.equal(draft.kind, 'PREP');
+});
+
+test('requestPreps: só os preparos que foram no pedido, e só os do tipo Preparo', () => {
+  const recipes = [
+    { id: 'p1', name: 'Molho de tomate', kind: 'PREP' as const },
+    { id: 'p2', name: 'Arroz branco', kind: 'PREP' as const },
+    { id: 'r1', name: 'Molho de tomate', kind: 'RECIPE' as const },
+  ];
+  const idea = { goal: 'suggest' as const, dish: '', pantry: [], notes: '', time: null, difficulty: 'medium' as const, budget: 'normal' as const, diets: [], extras: [] };
+  assert.deepEqual(requestPreps({ mode: 'idea', kind: 'RECIPE', idea: { ...idea, preps: ['Molho de tomate'] } }, recipes), [{ id: 'p1', name: 'Molho de tomate' }]);
+  assert.deepEqual(requestPreps({ mode: 'idea', kind: 'RECIPE', idea: { ...idea, preps: [] } }, recipes), []);
+  assert.deepEqual(requestPreps({ mode: 'social', kind: 'RECIPE', url: 'x' }, recipes), []);
+  assert.deepEqual(requestPreps(null, recipes), []);
 });

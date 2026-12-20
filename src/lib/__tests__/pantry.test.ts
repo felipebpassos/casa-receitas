@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { INGREDIENT_CATEGORIES, toCategory } from '../categories.ts';
-import { groupByCategory, STARTER_KIT } from '../pantry.ts';
+import { groupByCategory, pantryForAi, STARTER_KIT } from '../pantry.ts';
 
 const catalog = JSON.parse(readFileSync(new URL('../../data/catalog.json', import.meta.url), 'utf8')) as {
   id: string;
@@ -55,4 +55,20 @@ test('groupByCategory: ordem das seções, ordem dos itens mantida e sem seçõe
     ],
   );
   assert.deepEqual(groupByCategory([]), []);
+});
+
+test('pantryForAi: tira o que a IA já considera, ordena por seção e respeita o limite', () => {
+  const byName = (name: string) => {
+    const item = catalog.find((i) => i.name === name);
+    assert.ok(item, `${name} está no catálogo`);
+    return { id: item.id, name: item.name, category: toCategory(item.category) };
+  };
+  const owned = ['Sal', 'Açúcar', 'Óleo', 'Azeite', 'Água', 'Ovos', 'Cebola', 'Arroz'].map(byName);
+  const names = pantryForAi(owned);
+  for (const staple of ['Sal', 'Óleo', 'Azeite', 'Água']) assert.ok(!names.includes(staple), staple);
+  // Hortifruti antes, Básico (açúcar) por último.
+  assert.equal(names[0], 'Cebola');
+  assert.equal(names[names.length - 1], 'Açúcar');
+  assert.deepEqual([...names].sort(), ['Açúcar', 'Arroz', 'Cebola', 'Ovos'].sort());
+  assert.equal(pantryForAi(owned, 2).length, 2);
 });
