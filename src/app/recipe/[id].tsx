@@ -13,10 +13,11 @@ import { Sheet, SheetButton, useSheet, type SheetControls } from '@/components/S
 import { colors, spacing } from '@/components/theme';
 import { ErrorView } from '@/components/ErrorState';
 import { toast } from '@/components/Toast';
-import { Button, EmptyState, Loading, styles } from '@/components/ui';
+import { Button, Checkbox, EmptyState, Loading, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
 import { formatShort, weekdayName } from '@/lib/dates';
 import { UserFacingError } from '@/lib/errors';
+import { haptic } from '@/lib/haptics';
 import { getOriginAuthor, getPublicRecipeTree, originOf, publicCopyUses } from '@/lib/publicLibrary';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { parseRichText } from '@/lib/richText';
@@ -82,6 +83,30 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
   const data = useData();
   const [pickingDay, setPickingDay] = useState(false);
   const [showingIngredients, setShowingIngredients] = useState(false);
+  // "O que já peguei": segurar um item abre o modo de marcar (checkbox em cada item).
+  // Fechar o modal não perde as marcas (dá para ir ver o preparo e voltar); "Concluir" limpa.
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const togglePicked = (itemId: string) => {
+    const next = new Set(picked);
+    if (!next.delete(itemId)) next.add(itemId);
+    // Pegou tudo: vibra de "feito".
+    if (next.size === recipe.items.length && next.size > picked.size) haptic.success();
+    else haptic.tap();
+    setPicked(next);
+  };
+  /** Segurar um item: entra no modo de marcar (se ainda não estiver) e marca esse item. */
+  const startPicking = (itemId: string) => {
+    if (picking) return togglePicked(itemId);
+    haptic.step();
+    setPicking(true);
+    setPicked((prev) => new Set(prev).add(itemId));
+  };
+  const stopPicking = () => {
+    haptic.tap();
+    setPicking(false);
+    setPicked(new Set());
+  };
   const [busy, setBusy] = useState(false);
   const isPublicView = !!tree;
   // Receita salva de outra pessoa: fica na coleção, mas somente leitura.
@@ -264,8 +289,26 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
         {recipe.items.length > 0 && (
           <>
             <IngredientsButton count={recipe.items.length} onPress={() => setShowingIngredients(true)} />
-            <ModalScreen visible={showingIngredients} title="Ingredientes" subtitle={recipe.name} onClose={() => setShowingIngredients(false)}>
-              <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xl }}>
+            <ModalScreen
+              visible={showingIngredients}
+              title="Ingredientes"
+              subtitle={picking ? `${picked.size} de ${recipe.items.length} já peguei` : recipe.name}
+              onClose={() => setShowingIngredients(false)}
+              actions={
+                picking ? (
+                  <Pressable
+                    onPress={stopPicking}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityHint="Sai do modo de marcar e limpa as marcas"
+                    style={({ pressed }) => [local.doneButton, pressed && { opacity: 0.6 }]}
+                  >
+                    <Text style={local.doneText}>Concluir</Text>
+                  </Pressable>
+                ) : null
+              }
+            >
+              <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md }}>
                 <View style={[styles.card, { padding: 0 }]}>
                   {recipe.items.map((item, idx) => {
                     // Entre dois ingredientes, a linha começa recuada; perto de um preparo, vai de ponta a ponta.
@@ -273,15 +316,38 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
                     const separator = idx > 0 && (
                       <View style={[styles.separator, !prev.subRecipeId && !item.subRecipeId && { marginLeft: spacing.md }]} />
                     );
+                    const done = picked.has(item.id);
+                    const check = picking && <Checkbox checked={done} />;
+                    // Marcando, tocar marca ou desmarca; segurar sempre entra no modo marcando o item.
+                    const pickProps = {
+                      onLongPress: () => startPicking(item.id),
+                      delayLongPress: 350,
+                      accessibilityActions: picking ? undefined : [{ name: 'longpress' as const, label: 'Marcar o que já peguei' }],
+                      onAccessibilityAction: () => startPicking(item.id),
+                    };
                     if (!item.subRecipeId) {
+                      const name = ctx.ingredientName(item.ingredientId!);
+                      const qty = formatQuantity(item.quantity, item.unit);
                       return (
                         <View key={item.id}>
                           {separator}
-                          <View style={[styles.row, { paddingHorizontal: spacing.md, paddingVertical: spacing.md }]}>
-                            <View style={local.dot} />
-                            <Text style={[styles.body, { flex: 1 }]}>{ctx.ingredientName(item.ingredientId!)}</Text>
-                            <Text style={local.qty}>{formatQuantity(item.quantity, item.unit)}</Text>
-                          </View>
+                          <Pressable
+                            {...pickProps}
+                            onPress={picking ? () => togglePicked(item.id) : undefined}
+                            accessibilityRole={picking ? 'checkbox' : undefined}
+                            accessibilityState={picking ? { checked: done } : undefined}
+                            accessibilityLabel={`${name}${qty ? `, ${qty}` : ''}`}
+                            accessibilityHint={picking ? undefined : 'Segure para marcar o que já pegou'}
+                            style={({ pressed }) => [
+                              styles.row,
+                              { paddingHorizontal: spacing.md, paddingVertical: spacing.md },
+                              pressed && { backgroundColor: colors.primaryLight },
+                            ]}
+                          >
+                            {check}
+                            <Text style={[styles.body, { flex: 1 }, done && local.picked]}>{name}</Text>
+                            <Text style={[local.qty, done && local.picked]}>{qty}</Text>
+                          </Pressable>
                         </View>
                       );
                     }
@@ -293,33 +359,42 @@ function RecipeView({ recipe, tree, sheet }: { recipe: Recipe; tree?: PublicReci
                       <View key={item.id}>
                         {separator}
                         <Pressable
-                          disabled={!sub}
+                          {...pickProps}
+                          disabled={!sub && !picking}
                           onPress={() => {
+                            if (picking) return togglePicked(item.id);
                             // Fecha o modal antes de navegar, senão ele fica por cima da nova tela.
                             setShowingIngredients(false);
                             router.push({ pathname: '/recipe/[id]', params: { id: item.subRecipeId! } });
                           }}
-                          accessibilityRole="link"
-                          accessibilityLabel={sub ? `Preparo ${sub.name}. Abrir preparo` : 'Preparo indisponível'}
+                          accessibilityRole={picking ? 'checkbox' : 'link'}
+                          accessibilityState={picking ? { checked: done } : undefined}
+                          accessibilityLabel={sub ? (picking ? `Preparo ${sub.name}` : `Preparo ${sub.name}. Abrir preparo`) : 'Preparo indisponível'}
                           style={({ pressed }) => [
                             styles.row,
                             { paddingHorizontal: spacing.md, paddingVertical: spacing.md, gap: spacing.md },
                             pressed && { backgroundColor: KIND.PREP.background },
                           ]}
                         >
+                          {check}
                           <KindIcon kind="PREP" size={32} />
                           <View style={{ flex: 1 }}>
-                            <Text style={[styles.body, { fontWeight: '600', color: sub ? colors.text : colors.muted }]} numberOfLines={1}>
+                            <Text
+                              style={[styles.body, { fontWeight: '600', color: sub ? colors.text : colors.muted }, done && local.picked]}
+                              numberOfLines={1}
+                            >
                               {sub?.name ?? 'Preparo'}
                             </Text>
                             <Text style={styles.muted}>{caption}</Text>
                           </View>
-                          {sub && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
+                          {sub && !picking && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
                         </Pressable>
                       </View>
                     );
                   })}
                 </View>
+                {/* O gesto fica escondido: uma dica curta embaixo da lista. */}
+                {!picking && <Text style={[styles.muted, { textAlign: 'center' }]}>Segure um item para marcar o que já pegou.</Text>}
               </ScrollView>
             </ModalScreen>
           </>
@@ -415,8 +490,11 @@ function IngredientsButton({ count, onPress }: { count: number; onPress: () => v
 
 const local = StyleSheet.create({
   metaText: { fontSize: 13, color: colors.muted, fontWeight: '500' },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
   qty: { fontSize: 14, color: colors.muted, fontWeight: '600' },
+  /** Item que já pegou: riscado e apagado. */
+  picked: { textDecorationLine: 'line-through', color: colors.muted },
+  doneButton: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: 999, backgroundColor: colors.primaryLight },
+  doneText: { fontSize: 14, fontWeight: '700', color: colors.primary },
   countCircle: {
     minWidth: 30,
     height: 30,
