@@ -27,6 +27,7 @@ const useNativeDriver = Platform.OS !== 'web';
 /**
  * Animação de entrada/saída da folha: sobe ao montar; `close(depois)` desce e então chama `depois`.
  * `dismiss()` desce e sai da tela (volta, ou vai para o início se não houver para onde voltar).
+ * `settle()` volta a folha para cima (ex.: arrastada para fechar, mas o fechamento pede confirmação).
  */
 export type SheetControls = ReturnType<typeof useSheet>;
 
@@ -40,6 +41,7 @@ export function useSheet() {
   return {
     anim,
     close,
+    settle: () => Animated.spring(anim, { toValue: 1, useNativeDriver, friction: 10, tension: 70 }).start(),
     dismiss: () => close(() => (router.canGoBack() ? router.back() : router.replace('/'))),
   };
 }
@@ -234,7 +236,8 @@ export function Sheet({
       onPanResponderGrant: () => anim.stopAnimation(),
       onPanResponderMove: (_, g) => anim.setValue(1 - Math.max(0, g.dy) / sheetHeight),
       onPanResponderRelease: (_, g) => {
-        // onClose precisa animar a folha até o fim (sheet.close/dismiss); senão, desligue swipeToClose.
+        // onClose precisa animar a folha até o fim (sheet.close/dismiss) ou de volta (sheet.settle,
+        // ex.: ao pedir confirmação); senão, desligue swipeToClose.
         if (g.dy > Math.min(140, sheetHeight * 0.25) || g.vy > 1.2) onClose();
         else settle();
       },

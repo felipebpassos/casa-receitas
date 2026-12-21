@@ -19,6 +19,7 @@ import type { Ingredient, Recipe, RecipeKind } from '@/lib/types';
 import { NO_QUANTITY_UNIT, parseQuantity, recipeSchema, type FieldErrors } from '@/lib/validation';
 import { AdjustField } from './AiWizard';
 import { AiLoading } from './AiLoading';
+import { ConfirmDialog, type ConfirmOptions } from './ConfirmDialog';
 import { ItemPicker } from './ItemPicker';
 import { KIND, KindIcon } from './RecipeKind';
 import { RecipePreview, type PreviewSection } from './RecipePreview';
@@ -373,11 +374,31 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
   /** Fecha a folha com animação e depois a tela. */
   const close = () => sheet.close(() => setExit('back'));
 
+  // Rascunho da IA: fechar (arrastar para baixo, tocar fora, voltar) descarta o que ela montou,
+  // sem jeito de reabrir. Pergunta antes.
+  const [discardAsk, setDiscardAsk] = useState<ConfirmOptions | null>(null);
+  const requestClose = () => {
+    if (!draft) return close();
+    // Arrastada para fechar, a folha ficou no meio do caminho: volta para cima enquanto pergunta.
+    sheet.settle();
+    haptic.warning();
+    const [art, pron, end] = isPrep ? ['O', 'ele', 'o'] : ['A', 'ela', 'a'];
+    setDiscardAsk({
+      title: `Descartar ${meta.the}?`,
+      message: `${art} ${meta.noun} ainda não foi cadastrad${end}. Se sair agora, ${pron} será perdid${end}.`,
+      confirmText: 'Descartar',
+      cancelText: 'Cancelar',
+      destructive: true,
+      // Só depois que o diálogo sai: fecha a folha (e a tela) onde ele está.
+      afterConfirm: close,
+    });
+  };
+
   // Cadastro: voltar (botão do Android, gesto) volta uma etapa; na primeira, fecha a folha.
   usePreventRemove(!isEdit && !exit, () => {
-    if (celebration) return;
+    if (celebration || discardAsk) return;
     if (step > 1) goTo((step - 1) as Step);
-    else close();
+    else requestClose();
   });
 
   // Saindo: o bloqueio acima já foi desligado (exit != null), então navega.
@@ -631,7 +652,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
         direction={direction}
         shakeSignal={shakeSignal}
         onBack={step > 1 && !celebration ? () => goTo((step - 1) as Step) : undefined}
-        onClose={celebration ? () => undefined : close}
+        onClose={celebration ? () => undefined : requestClose}
         swipeToClose={!celebration}
         scrollRef={scrollRef}
         scrollEnabled={!dragging}
@@ -735,6 +756,7 @@ export function RecipeForm({ existing, initialKind, draft }: { existing?: Recipe
       </Sheet>
       {itemPicker}
       {request && <AiLoading visible={regenerating} kind={kind} variant="create" />}
+      <ConfirmDialog options={discardAsk} onClose={() => setDiscardAsk(null)} />
     </>
   );
 }
