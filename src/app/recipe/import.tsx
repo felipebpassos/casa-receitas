@@ -155,7 +155,7 @@ function IdeaWizard({ goal }: { goal: Goal }) {
   // Valem para as próximas ideias e para a receita da ideia escolhida.
   const [adjustment, setAdjustment] = useState("");
   const [adjustments, setAdjustments] = useState<string[]>([]);
-  // Tag "Usar o que tenho" das preferências (receita específica e "Quero ideias").
+  // Tag "Usar o que tenho em casa" das preferências (receita específica e "Quero ideias").
   const pantry = usePantry();
   const [usePantryItems, setUsePantryItems] = useState(false);
 
@@ -196,7 +196,7 @@ function IdeaWizard({ goal }: { goal: Goal }) {
   ): IdeaOptions => ({
     goal: suggest ? "suggest" : "dish",
     dish: dishName,
-    // "Usar o que tenho": o que tem na despensa. Nas ideias, elas partem dela (pode faltar algum item);
+    // "Usar o que tenho em casa": o que tem na despensa. Nas ideias, elas partem dela (pode faltar algum item);
     // na receita específica, a IA aproveita o que combinar com o prato.
     pantry: withPantry ? pantryForAi(home.ingredients) : [],
     preps: withPantry ? home.preps.slice(0, MAX_AI_PREPS).map((p) => p.name) : [],

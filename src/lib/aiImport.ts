@@ -32,7 +32,7 @@ export type IdeaOptions = {
   /** Nomes dos preparos da pessoa escolhidos (só em receitas). */
   preps: string[];
   /**
-   * "Usar o que tenho": `pantry` e `preps` são a despensa (o que tem), não o que a pessoa escolheu usar.
+   * "Usar o que tenho em casa": `pantry` e `preps` são a despensa (o que tem), não o que a pessoa escolheu usar.
    * Na receita específica, a IA aproveita o que combinar com o prato.
    */
   home?: boolean;

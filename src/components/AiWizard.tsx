@@ -385,7 +385,7 @@ export function DetailsStep({
   kind: RecipeKind;
   text: string;
   onText: (v: string) => void;
-  /** Com algo na despensa: a tag "Usar o que tenho" (a IA usa o que tem). */
+  /** Com algo na despensa: a tag "Usar o que tenho em casa" (a IA usa o que tem). */
   pantry?: HomeOption | null;
   time: AiTime | null;
   onTime: (v: AiTime | null) => void;
@@ -702,10 +702,10 @@ function ChoiceChips<T extends string | null>({
   );
 }
 
-/** "Usar o que tenho" (com algo na despensa): a IA usa o que tem. */
+/** "Usar o que tenho em casa" (com algo na despensa): a IA usa o que tem. */
 export type HomeOption = { checked: boolean; onChange: (v: boolean) => void };
 
-/** Preferências (marca quantas quiser): "Usar o que tenho" (se houver), depois as dietas e as práticas. */
+/** Preferências (marca quantas quiser): "Usar o que tenho em casa" (se houver), depois as dietas e as práticas. */
 function PreferenceChips({
   diets,
   onDiets,
@@ -737,7 +737,7 @@ function PreferenceChips({
     <View style={s.chips}>
       {home && (
         <Chip
-          label="Usar o que tenho"
+          label="Usar o que tenho em casa"
           selected={home.checked}
           onPress={() => home.onChange(!home.checked)}
           tint={tint.color}
