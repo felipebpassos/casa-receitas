@@ -6,8 +6,9 @@ import { NewRecipeDialog } from '@/components/NewRecipeDialog';
 import { RecipeCard } from '@/components/RecipeListItem';
 import { KIND } from '@/components/RecipeKind';
 import { activeFilterCount, DEFAULT_FILTERS, FilterButton, FilterPanel, type RecipeFilters } from '@/components/RecipeFilters';
+import { EmptyNotebookArt } from '@/components/EmptyNotebookArt';
 import { colors, radius, spacing } from '@/components/theme';
-import { EmptyState, SearchBar, styles } from '@/components/ui';
+import { Button, EmptyState, SearchBar, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
 import { useFilteredRecipes } from '@/hooks/useFilteredRecipes';
 
@@ -143,7 +144,17 @@ function Empty({ query, filters: { kind, origin } }: { query: string; filters: R
       />
     );
   }
-  return <EmptyState icon="book-outline" title="Seu caderno está vazio" subtitle="Toque em + para cadastrar uma receita ou salve receitas de outras pessoas em Explorar." />;
+  // Caderno vazio (a primeira tela depois de instalar): a ilustração no lugar do ícone.
+  return (
+    <View style={styles.empty}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <EmptyNotebookArt width={180} />
+      </View>
+      <Text style={styles.emptyTitle}>Seu caderno está vazio</Text>
+      <Text style={styles.emptySubtitle}>Toque em + para cadastrar uma receita ou salve receitas de outras pessoas em Explorar.</Text>
+      <Button title="Explorar receitas" icon="search" variant="ghost" onPress={() => router.push('/explorar')} style={{ marginTop: spacing.xs }} />
+    </View>
+  );
 }
 
 /** Cabeçalho de um grupo do caderno: rótulo à esquerda com o total entre parênteses e uma divisória embaixo. */
