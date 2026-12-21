@@ -409,7 +409,8 @@ export function DetailsStep({
         placeholder={TEXT_EXAMPLE[goal][kind]}
         accessibilityLabel={detailsQuestion(goal).title}
         multiline
-        autoFocus={dish}
+        // Sem foco automático: o teclado abrindo enquanto a folha ainda sobe desloca a tela
+        // (softwareKeyboardLayoutMode "pan") e o campo fica escondido sob o cabeçalho.
         maxLength={dish ? MAX_DISH_TEXT : MAX_NOTES}
         // Sobe sobre o espaço do topo do conteúdo: fica perto da pergunta, no cabeçalho.
         style={{ minHeight: dish ? 96 : 80, marginTop: -spacing.lg }}
