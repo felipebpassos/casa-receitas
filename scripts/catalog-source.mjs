@@ -128,6 +128,7 @@ export default {
     ['Semente de girassol', 'g'], ['Semente de abóbora', 'g'], ['Chia', 'g'], ['Linhaça', 'g'], ['Gergelim', 'g'],
     ['Uva-passa', 'g'], ['Damasco seco', 'g'], ['Figo seco', 'g'], ['Tâmara', 'g'], ['Ameixa seca', 'g'],
     ['Cranberry desidratado', 'g'],
+    ['Pinoli', 'g'],
   ],
 
   // Temperos secos, especiarias, sais e caldos

@@ -24,13 +24,22 @@ export type Kind = 'RECIPE' | 'PREP';
 export type RequestKind = Kind | 'AUTO';
 export type Mode = 'social' | 'idea' | 'suggest';
 
-/** Como a IA decide o tipo, quando o app pede "AUTO". */
+/**
+ * Como a IA decide o tipo, quando o app pede "AUTO". Molhos, pastas, caldos, massas base e temperos
+ * são sempre Preparo. Arroz branco também, por ser base de outros pratos (ex.: arroz à piemontese);
+ * os demais acompanhamentos (purê, farofa...) são Receita.
+ */
 const KIND_RULE = [
-  'TIPO (campo kind): decida o que faz mais sentido para o pedido.',
-  '- RECIPE: um prato completo, para comer (ex.: lasanha, risoto, frango assado, bolo, salada).',
-  '- PREP: um preparo base, feito para usar dentro de outras receitas (ex.: molho de tomate, massa de pizza, caldo de legumes, tempero caseiro, arroz branco).',
-  '- Na dúvida, use RECIPE.',
+  'TIPO (campo kind): decida pelo que foi pedido.',
+  '- PREP: um preparo base, feito para usar dentro de outras receitas. É SEMPRE PREP, mesmo que também dê para comer sozinho:',
+  '  molhos (inclusive pesto e molho branco), pastas (inclusive homus), caldos, massas base (ex.: massa de pizza, massa de torta) e temperos caseiros.',
+  '  Arroz branco também é PREP: vira base de outros pratos (ex.: arroz à piemontese).',
+  '- RECIPE: um prato para comer (ex.: lasanha, risoto, frango assado, bolo, salada), inclusive acompanhamentos como purê, farofa e legumes assados.',
+  '- Fora desses casos, na dúvida, use RECIPE.',
 ];
+
+/** Descrição do campo kind no esquema da resposta (receita e ideias). */
+const KIND_FIELD = 'RECIPE: prato para comer, inclusive acompanhamentos. PREP: preparo base usado dentro de outras receitas (sempre: molhos, pastas, caldos, massas base, temperos, arroz branco).';
 
 /** Limite de tempo total: até 30 min ou até 1 h. "Sem pressa" (sem limite): null. */
 export type Time = 'quick' | 'hour';
@@ -71,7 +80,41 @@ export type IdeaOptions = {
   budget: Budget | null;
   diets: Diet[];
   extras: Extra[];
+  /** Estado onde a pessoa está (UF), pela localização do celular. Null: sem permissão (e apps antigos). */
+  uf: string | null;
 };
+
+/** Estados (UF) → nome e região. Mesma lista do app (src/lib/uf.ts). */
+const UF_INFO: Record<string, [name: string, region: string]> = {
+  AC: ['Acre', 'Norte'], AP: ['Amapá', 'Norte'], AM: ['Amazonas', 'Norte'], PA: ['Pará', 'Norte'],
+  RO: ['Rondônia', 'Norte'], RR: ['Roraima', 'Norte'], TO: ['Tocantins', 'Norte'],
+  AL: ['Alagoas', 'Nordeste'], BA: ['Bahia', 'Nordeste'], CE: ['Ceará', 'Nordeste'], MA: ['Maranhão', 'Nordeste'],
+  PB: ['Paraíba', 'Nordeste'], PE: ['Pernambuco', 'Nordeste'], PI: ['Piauí', 'Nordeste'],
+  RN: ['Rio Grande do Norte', 'Nordeste'], SE: ['Sergipe', 'Nordeste'],
+  DF: ['Distrito Federal', 'Centro-Oeste'], GO: ['Goiás', 'Centro-Oeste'], MT: ['Mato Grosso', 'Centro-Oeste'],
+  MS: ['Mato Grosso do Sul', 'Centro-Oeste'],
+  ES: ['Espírito Santo', 'Sudeste'], MG: ['Minas Gerais', 'Sudeste'], RJ: ['Rio de Janeiro', 'Sudeste'], SP: ['São Paulo', 'Sudeste'],
+  PR: ['Paraná', 'Sul'], RS: ['Rio Grande do Sul', 'Sul'], SC: ['Santa Catarina', 'Sul'],
+};
+
+/**
+ * Onde a pessoa está: a versão regional de pratos que mudam de região para região e, só quando
+ * valer a pena, um ingrediente mais fácil de achar lá. Sem forçar: na dúvida, nada muda.
+ * Só nos pedidos guiados; receita colada ou de post continua fiel ao texto.
+ */
+function regionLines(idea: IdeaOptions): string[] {
+  const info = idea.uf ? UF_INFO[idea.uf] : undefined;
+  if (!info) return [];
+  const [name, region] = info;
+  return [
+    `ONDE A PESSOA ESTÁ: ${name} (região ${region}). Use isso só nos dois casos abaixo; fora deles, ignore.`,
+    '- VERSÃO REGIONAL: pratos que mudam de região para região (ex.: moqueca capixaba ou baiana; cuscuz nordestino, de flocão no vapor, ou paulista) saem na versão de onde a pessoa está, com a versão clara no nome (ex.: no Espírito Santo, "Moqueca capixaba"; na Bahia, "Moqueca baiana").',
+    '  Se a pessoa disser qual versão quer (ex.: "moqueca baiana", "cuscuz paulista"), faça a que ela pediu, esteja onde estiver.',
+    '- INGREDIENTE MAIS FÁCIL DE ACHAR: é exceção. Só troque um ingrediente quando ele for realmente difícil de achar nessa região E houver um substituto comum lá que funcione tão bem quanto no prato (ex.: no Nordeste, castanha-de-caju no lugar de pinoli no pesto).',
+    '  Na dúvida, mantenha o original. Nunca troque o que define o prato nem o que se acha em qualquer mercado do Brasil.',
+    '  Ao trocar, cite o original no modo de preparo como alternativa (ex.: "ou pinoli, se encontrar").',
+  ];
+}
 
 const DIET_LABEL: Record<Diet, string> = {
   vegetarian: 'vegetariana (sem carnes nem peixes)',
@@ -137,7 +180,7 @@ export const RECIPE_SCHEMA = {
   required: ['isRecipe', 'kind', 'name', 'description', 'ingredients', 'steps'],
   properties: {
     isRecipe: { type: 'boolean', description: 'false se o texto não descreve uma receita.' },
-    kind: { type: 'string', enum: ['RECIPE', 'PREP'], description: 'RECIPE: prato completo. PREP: preparo base usado dentro de outras receitas.' },
+    kind: { type: 'string', enum: ['RECIPE', 'PREP'], description: KIND_FIELD },
     name: { type: 'string', description: 'Nome curto da receita.' },
     description: { type: 'string', description: 'Uma frase curta descrevendo a receita (ou vazio).' },
     ingredients: {
@@ -265,7 +308,7 @@ function contextBlocks(idea: IdeaOptions, kind: RequestKind): string[] {
         '- Se algum destes preparos servir no prato, use-o pronto: liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto. Não force um preparo que não combine.',
       );
     }
-    lines.push(...optionLines(idea, false));
+    lines.push(...optionLines(idea, false), ...regionLines(idea));
     return lines;
   }
   if (idea.pantry.length && dish) {
@@ -286,7 +329,7 @@ function contextBlocks(idea: IdeaOptions, kind: RequestKind): string[] {
       `- ${dish ? 'Use estes preparos já prontos' : 'Dê preferência a usar estes preparos já prontos'}. Ao usar um, liste-o como ingrediente com o nome EXATO acima, inCatalog=false, quantity e unit vazios, e não liste os ingredientes dele separadamente. No modo de preparo, diga para usar o preparo pronto.`,
     );
   }
-  lines.push(...optionLines(idea, false));
+  lines.push(...optionLines(idea, false), ...regionLines(idea));
   return lines;
 }
 
@@ -453,7 +496,7 @@ export const SUGGEST_SCHEMA = {
         required: ['name', 'kind', 'description', 'minutes'],
         properties: {
           name: { type: 'string', description: 'Nome curto da sugestão.' },
-          kind: { type: 'string', enum: ['RECIPE', 'PREP'], description: 'RECIPE: prato completo. PREP: preparo base usado dentro de outras receitas.' },
+          kind: { type: 'string', enum: ['RECIPE', 'PREP'], description: KIND_FIELD },
           description: { type: 'string', description: 'Uma frase curta e apetitosa.' },
           minutes: { type: 'integer', description: 'Tempo total aproximado, em minutos.' },
         },
@@ -470,10 +513,16 @@ export function suggestSystemPrompt(kind: RequestKind): string {
     AUTO: [
       'Sugira exatamente 3 ideias realistas, diferentes entre si, que façam sentido com as respostas.',
       'Normalmente são pratos completos (kind=RECIPE: um prato principal, uma opção leve, algo diferente).',
-      'Sugira preparos base (kind=PREP: molho, massa, caldo, tempero, feitos para usar dentro de outras receitas) só quando a pessoa pedir algo assim.',
+      'Sugira preparos base (molho, pasta, caldo, massa base, tempero, feitos para usar dentro de outras receitas) só quando a pessoa pedir algo assim.',
     ].join(' '),
   }[kind];
-  return ['Você sugere ideias para um app brasileiro de receitas caseiras.', 'Responda sempre em português do Brasil e somente com o JSON pedido.', what].join('\n');
+  return [
+    'Você sugere ideias para um app brasileiro de receitas caseiras.',
+    'Responda sempre em português do Brasil e somente com o JSON pedido.',
+    what,
+    // Na escolha livre, o tipo de cada ideia segue a mesma regra da receita.
+    ...(kind === 'AUTO' ? ['', ...KIND_RULE] : []),
+  ].join('\n');
 }
 
 export function suggestPrompt(input: { kind: RequestKind; idea: IdeaOptions; exclude: string[] }): string {
@@ -542,5 +591,6 @@ export function parseIdea(raw: unknown): IdeaOptions | null {
     budget: pick(BUDGETS, r.budget) ?? (Array.isArray(r.extras) && r.extras.includes('budget') ? 'low' : null),
     diets: pickAll(DIETS, r.diets),
     extras: pickAll(EXTRAS, r.extras),
+    uf: typeof r.uf === 'string' && Object.hasOwn(UF_INFO, r.uf) ? r.uf : null,
   };
 }

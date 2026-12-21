@@ -47,6 +47,7 @@ import { haptic } from "@/lib/haptics";
 import { setImportDraft } from "@/lib/importDraft";
 import { groupByCategory, MAX_AI_PREPS, pantryForAi } from "@/lib/pantry";
 import { requestPreps, toImportDraft, type AiRecipe } from "@/lib/recipeImport";
+import { askLocationOnce, useUf } from "@/lib/uf";
 import {
   PLATFORM_ICON,
   PLATFORM_LABEL,
@@ -158,6 +159,14 @@ function IdeaWizard({ goal }: { goal: Goal }) {
   // Tag "Usar o que tenho em casa" das preferências (receita específica e "Quero ideias").
   const pantry = usePantry();
   const [usePantryItems, setUsePantryItems] = useState(false);
+  // Estado onde a pessoa está (pela localização, com permissão): a IA faz a versão regional dos pratos
+  // e, só quando valer a pena, usa ingredientes mais fáceis de achar lá. Sem nada na tela: a permissão
+  // é pedida ao abrir, uma vez só (negada, não pergunta de novo). Sem conta, não há IA nem pedido.
+  const uf = useUf();
+  const isGuest = data.isGuest;
+  useEffect(() => {
+    if (!isGuest) void askLocationOnce();
+  }, [isGuest]);
 
   const suggest = goal === "suggest";
 
@@ -208,6 +217,7 @@ function IdeaWizard({ goal }: { goal: Goal }) {
     budget,
     diets,
     extras,
+    uf,
   });
 
   /**

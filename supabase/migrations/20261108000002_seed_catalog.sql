@@ -364,6 +364,7 @@ insert into public.ingredients (id, name, default_unit) values
   ('62426c96-1f7c-44fe-89a8-17ebfae7f1da', 'Tâmara', 'g'),
   ('81a25ca1-99ae-4b88-a9a3-bcc577bb51c4', 'Ameixa seca', 'g'),
   ('5f64f572-0902-43d7-8733-f41617d77c04', 'Cranberry desidratado', 'g'),
+  ('bfc40b0c-1e11-4a6f-ac71-cef1ef4a2d89', 'Pinoli', 'g'),
   ('03b53493-fc90-4910-9b40-a2a48fba1faa', 'Pimenta-do-reino', 'g'),
   ('d277f4ee-dee7-475e-9495-2545ee4d546f', 'Orégano', 'g'),
   ('5119f08d-5f7f-48f6-b4bc-93717d2630e0', 'Páprica doce', 'g'),

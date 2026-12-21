@@ -43,6 +43,8 @@ export type IdeaOptions = {
   budget: AiBudget;
   diets: AiDiet[];
   extras: AiExtra[];
+  /** Estado onde a pessoa está (UF, pela localização): versão regional dos pratos e, se valer a pena, ingredientes de lá. */
+  uf?: string | null;
 };
 
 /** Ideia sugerida. `kind`: o que a IA escolheu (servidores antigos não mandam). */
