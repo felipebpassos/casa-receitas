@@ -1,9 +1,6 @@
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
+import { sparkle } from './artShapes';
 import { colors } from './theme';
-
-/** Brilho de 4 pontas (lados curvos para dentro), centrado em (cx, cy). */
-const sparkle = (cx: number, cy: number, r: number) =>
-  `M${cx} ${cy - r} Q${cx} ${cy} ${cx + r} ${cy} Q${cx} ${cy} ${cx} ${cy + r} Q${cx} ${cy} ${cx - r} ${cy} Q${cx} ${cy} ${cx} ${cy - r} Z`;
 
 /**
  * Fileira da trama: linha ondulada de x1 a x2, subindo e descendo a cada `half` (o vão entre as varetas),

@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'exp
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { NewRecipeDialog } from '@/components/NewRecipeDialog';
+import { Onboarding } from '@/components/Onboarding';
 import { RecipeCard } from '@/components/RecipeListItem';
 import { KIND } from '@/components/RecipeKind';
 import { activeFilterCount, DEFAULT_FILTERS, FilterButton, FilterPanel, type RecipeFilters } from '@/components/RecipeFilters';
@@ -11,6 +12,7 @@ import { colors, radius, spacing } from '@/components/theme';
 import { Button, EmptyState, SearchBar, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
 import { useFilteredRecipes } from '@/hooks/useFilteredRecipes';
+import { useOnboarding } from '@/hooks/useOnboarding';
 
 export default function RecipesScreen() {
   // Atalhos de outras telas: ?tab=mine / ?tab=saved já abrem filtrando pela origem;
@@ -47,8 +49,10 @@ export default function RecipesScreen() {
     ),
   );
 
-  const { isGuest } = useData();
+  const { isGuest, ready, recipes } = useData();
   const list = useFilteredRecipes(query, filters);
+  // Quem acabou de instalar (caderno vazio) vê, uma vez, o que dá para fazer no app.
+  const onboarding = useOnboarding(ready && recipes.length === 0);
   // Primeiro as próprias, depois as salvas de outras pessoas. Grupo vazio não aparece.
   const sections = useMemo(
     () =>
@@ -101,6 +105,8 @@ export default function RecipesScreen() {
       >
         <Ionicons name="add" size={30} color={colors.onPrimary} />
       </Pressable>
+
+      <Onboarding visible={onboarding.visible} onDone={onboarding.done} />
 
       <FilterPanel visible={filtersOpen} value={filters} onChange={setFilters} onClose={() => setFiltersOpen(false)} resultCount={list.length} />
 

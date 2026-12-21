@@ -1,9 +1,6 @@
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
+import { sparkle } from './artShapes';
 import { colors } from './theme';
-
-/** Brilho de 4 pontas (lados curvos para dentro), centrado em (cx, cy). */
-const sparkle = (cx: number, cy: number, r: number) =>
-  `M${cx} ${cy - r} Q${cx} ${cy} ${cx + r} ${cy} Q${cx} ${cy} ${cx} ${cy + r} Q${cx} ${cy} ${cx - r} ${cy} Q${cx} ${cy} ${cx} ${cy - r} Z`;
 
 /**
  * Ilustração do caderno vazio: caderno de receitas aberto (texto à esquerda, lista de ingredientes
