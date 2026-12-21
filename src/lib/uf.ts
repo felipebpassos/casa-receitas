@@ -4,10 +4,12 @@ import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 /**
- * Estado onde a pessoa está (UF), pela localização do celular, com permissão. Vai junto dos pedidos
- * à IA, que usa para a versão regional dos pratos e, só quando fizer sentido, ingredientes mais
- * fáceis de achar ali. Só a sigla fica salva, neste celular: a posição não é guardada nem enviada.
- * Sem interface própria: a permissão é pedida uma vez (ver askLocationOnce); negada, não insiste.
+ * Estado onde a pessoa está (UF), pela localização do celular, com permissão. Hoje vai junto dos
+ * pedidos à IA, que usa para a versão regional dos pratos e, só quando fizer sentido, ingredientes
+ * mais fáceis de achar ali; outros usos podem ler o mesmo `useUf`.
+ * Só a sigla fica salva, neste celular: a posição não é guardada nem enviada.
+ * Sem interface própria: a permissão é pedida uma vez, ao abrir o app (ver askLocationOnce na tela
+ * inicial); negada, não insiste. Ao criar um novo uso, revise o texto da permissão no app.json.
  */
 
 /** Estados e nomes. O servidor tem a mesma lista (supabase/functions/import-recipe/prompt.ts). */

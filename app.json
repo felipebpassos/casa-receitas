@@ -62,7 +62,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "O Receitas de Casa usa sua localização só para saber em que estado você está e sugerir ingredientes fáceis de achar na sua região.",
+          "locationWhenInUsePermission": "O Receitas de Casa usa sua localização só para saber em que estado você está e adaptar as receitas à sua região, com a versão local dos pratos e ingredientes fáceis de achar.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "locationFullAccuracyPermission": false,

@@ -160,8 +160,9 @@ function IdeaWizard({ goal }: { goal: Goal }) {
   const pantry = usePantry();
   const [usePantryItems, setUsePantryItems] = useState(false);
   // Estado onde a pessoa está (pela localização, com permissão): a IA faz a versão regional dos pratos
-  // e, só quando valer a pena, usa ingredientes mais fáceis de achar lá. Sem nada na tela: a permissão
-  // é pedida ao abrir, uma vez só (negada, não pergunta de novo). Sem conta, não há IA nem pedido.
+  // e, só quando valer a pena, usa ingredientes mais fáceis de achar lá. A permissão é pedida ao abrir o
+  // app (tela inicial); aqui, só se o app abriu direto nesta tela (ex.: compartilhamento) e ainda não
+  // perguntou. Uma vez só: negada, não pergunta de novo. Sem conta, não há IA nem pedido.
   const uf = useUf();
   const isGuest = data.isGuest;
   useEffect(() => {

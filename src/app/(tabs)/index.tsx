@@ -13,6 +13,7 @@ import { Button, EmptyState, SearchBar, styles } from '@/components/ui';
 import { useData } from '@/context/DataProvider';
 import { useFilteredRecipes } from '@/hooks/useFilteredRecipes';
 import { useOnboarding } from '@/hooks/useOnboarding';
+import { askLocationOnce } from '@/lib/uf';
 
 export default function RecipesScreen() {
   // Atalhos de outras telas: ?tab=mine / ?tab=saved já abrem filtrando pela origem;
@@ -53,6 +54,12 @@ export default function RecipesScreen() {
   const list = useFilteredRecipes(query, filters);
   // Quem acabou de instalar (caderno vazio) vê, uma vez, o que dá para fazer no app.
   const onboarding = useOnboarding(ready && recipes.length === 0);
+  // Localização: pedida ao abrir o app (esta é a primeira tela), uma vez só; negada, não pergunta de novo.
+  // Espera os dados e, para quem vê o onboarding, que ele termine: a janela do sistema não vai por cima dele.
+  const { settled: onboardingSettled, visible: onboardingVisible } = onboarding;
+  useEffect(() => {
+    if (ready && onboardingSettled && !onboardingVisible) void askLocationOnce();
+  }, [ready, onboardingSettled, onboardingVisible]);
   // Primeiro as próprias, depois as salvas de outras pessoas. Grupo vazio não aparece.
   const sections = useMemo(
     () =>

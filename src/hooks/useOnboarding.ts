@@ -7,7 +7,7 @@ const SEEN_KEY = 'receitas-de-casa:onboarding:v1';
 /**
  * Onboarding de quem acabou de instalar: aparece uma vez, só quando `eligible`
  * (ex.: caderno vazio, para quem já usa o app não ver depois de atualizar).
- * `done` guarda que já viu: não aparece de novo.
+ * `done` guarda que já viu: não aparece de novo. `settled`: já se sabe se aparece (leu o celular).
  */
 export function useOnboarding(eligible: boolean) {
   // null: ainda lendo do celular.
@@ -29,5 +29,5 @@ export function useOnboarding(eligible: boolean) {
     AsyncStorage.setItem(SEEN_KEY, '1').catch(() => undefined);
   }, []);
 
-  return { visible: eligible && seen === false, done };
+  return { visible: eligible && seen === false, settled: seen !== null, done };
 }
