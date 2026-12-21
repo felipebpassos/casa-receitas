@@ -10,6 +10,7 @@ import { haptic } from '@/lib/haptics';
 import { animateNextLayout } from '@/lib/layoutAnimation';
 import { groupByCategory, STARTER_KIT } from '@/lib/pantry';
 import { normalizeSearch, type ShoppingItem } from '@/lib/shopping';
+import { EmptyPantryArt } from './EmptyPantryArt';
 import { Highlighted } from './Highlighted';
 import { KIND, KindIcon } from './RecipeKind';
 import { colors, fonts, radius, spacing } from './theme';
@@ -385,9 +386,9 @@ function PickRow({ row, query, onPress }: { row: PickRowData; query: string; onP
 function StarterCard({ onStart }: { onStart: () => void }) {
   return (
     <View style={[styles.card, local.starter]}>
-      <Text style={local.starterEmoji} accessibilityElementsHidden importantForAccessibility="no">
-        🧺
-      </Text>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <EmptyPantryArt width={150} />
+      </View>
       <Text style={styles.emptyTitle}>Sua despensa está vazia</Text>
       <Text style={styles.emptySubtitle}>Adicione os ingredientes que já tem em casa ou clique abaixo para começar com os itens mais básicos.</Text>
       <Button title="Começar com o básico" icon="sparkles" onPress={onStart} style={{ alignSelf: 'stretch', marginTop: spacing.sm }} />
@@ -427,5 +428,4 @@ const local = StyleSheet.create({
   mark: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   markOn: { backgroundColor: colors.olive, borderColor: colors.olive },
   starter: { marginHorizontal: spacing.lg, alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
-  starterEmoji: { fontSize: 40 },
 });
