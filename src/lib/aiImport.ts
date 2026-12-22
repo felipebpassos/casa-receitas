@@ -110,7 +110,7 @@ export async function importRecipe(input: AiImportInput): Promise<{ recipe: AiRe
   return invoke<{ recipe: AiRecipe; usage: AiQuota }>(input);
 }
 
-/** 3 ideias de pratos para o "Quero ideias" (não gasta a cota do mês). */
+/** 5 ideias de pratos para o "Quero ideias" (não gasta a cota do mês). */
 export async function suggestRecipes(kind: AiKind, idea: IdeaOptions, exclude: string[] = []): Promise<RecipeIdea[]> {
   const data = await invoke<{ ideas: RecipeIdea[] }>({ mode: 'suggest', kind, idea, exclude });
   return data.ideas ?? [];

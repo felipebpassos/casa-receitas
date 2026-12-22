@@ -1,6 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref, type RefObject } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react';
 import {
   Animated,
   Easing,
@@ -50,8 +63,15 @@ export function useSheet() {
  * Rolagem do conteúdo da folha, para algo "grudar" no topo ao rolar (ex.: barra de formatação).
  * `contentRef` é a referência para medir posições (`measureLayout`) no mesmo sistema de `scrollY`;
  * `contentHeight` muda quando o conteúdo muda de tamanho (hora de medir de novo).
+ * `reveal(alvo)` rola o mínimo para o alvo (algo dentro do conteúdo) ficar inteiro à vista
+ * (ex.: card que acabou de expandir perto do rodapé).
  */
-type SheetScroll = { scrollY: Animated.Value; contentRef: RefObject<ViewInstance | null>; contentHeight: number };
+type SheetScroll = {
+  scrollY: Animated.Value;
+  contentRef: RefObject<ViewInstance | null>;
+  contentHeight: number;
+  reveal: (target: ViewInstance) => void;
+};
 const SheetScrollContext = createContext<SheetScroll | null>(null);
 export const useSheetScroll = () => useContext(SheetScrollContext);
 
@@ -170,7 +190,36 @@ export function Sheet({
   const [scrollY] = useState(() => new Animated.Value(0));
   const contentRef = useRef<ViewInstance>(null);
   const [contentHeight, setContentHeight] = useState(0);
-  const scroll = useMemo(() => ({ scrollY, contentRef, contentHeight }), [scrollY, contentHeight]);
+  // A rolagem também fica aqui (para o reveal); quem passa scrollRef recebe a mesma.
+  const scrollView = useRef<ScrollViewInstance>(null);
+  useImperativeHandle(scrollRef, () => scrollView.current as ScrollViewInstance);
+  /** Altura da área visível da rolagem. */
+  const viewportHeight = useRef(0);
+  const reveal = useCallback(
+    (target: ViewInstance) => {
+      const content = contentRef.current;
+      if (!content) return;
+      // Onde a rolagem está agora (scrollY anda no nativo: pede o valor de lá).
+      scrollY.stopAnimation((offset) =>
+        target.measureLayout(
+          content,
+          (_x, y, _w, h) => {
+            const visible = viewportHeight.current;
+            const margin = spacing.md;
+            let next = offset;
+            // Passou do fim da área visível: sobe só o necessário...
+            if (y + h + margin > offset + visible) next = y + h + margin - visible;
+            // ...sem esconder o começo (acima da área ou maior que ela: mostra o começo).
+            if (y - margin < next) next = Math.max(0, y - margin);
+            if (next !== offset) scrollView.current?.scrollTo({ y: next, animated: true });
+          },
+          () => undefined,
+        ),
+      );
+    },
+    [scrollY],
+  );
+  const scroll = useMemo(() => ({ scrollY, contentRef, contentHeight, reveal }), [scrollY, contentHeight, reveal]);
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver }), [scrollY]);
 
   // Piscadinha: cresce e gira um pouco, volta com um balanço, espera e repete.
@@ -317,11 +366,14 @@ export function Sheet({
           </View>
 
           <Animated.ScrollView
-            ref={scrollRef}
+            ref={scrollView}
             scrollEnabled={scrollEnabled}
             style={{ flex: 1 }}
             contentContainerStyle={{ flexGrow: 1 }}
             keyboardShouldPersistTaps="handled"
+            onLayout={(e) => {
+              viewportHeight.current = e.nativeEvent.layout.height;
+            }}
             onScroll={onScroll}
             scrollEventThrottle={16}
             onContentSizeChange={(_, h) => setContentHeight(h)}

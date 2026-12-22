@@ -2,7 +2,7 @@
 //   mode "social": a partir de um post (YouTube/TikTok buscam o texto sozinhos; Instagram usa o texto enviado).
 //   mode "idea":   a partir de um texto livre ou das respostas guiadas (prato, tempo, dificuldade, orçamento, restrições, preferências).
 //   Com texto colado ou link, as respostas guiadas vêm junto, mas o texto prevalece (fiel ao original, corrigindo só o necessário).
-//   mode "suggest": 3 ideias de pratos ou preparos ("Quero ideias": ingredientes, preparos e texto, tudo opcional; limite diário próprio, não gasta a cota do mês).
+//   mode "suggest": 5 ideias de pratos ou preparos ("Quero ideias": ingredientes, preparos e texto, tudo opcional; limite diário próprio, não gasta a cota do mês).
 //   kind "AUTO": a IA decide se é receita ou preparo e devolve em `kind` (na receita e em cada ideia).
 // Exige login e respeita a cota mensal (public.ai_quota_status / ai_quota_consume).
 // Secrets: GEMINI_API_KEY, GROQ_API_KEY, YOUTUBE_API_KEY (opcional), AI_PROVIDERS (opcional).
@@ -136,8 +136,9 @@ Deno.serve(async (req) => {
         if (limitError.message?.includes('ai_suggest_exceeded')) return fail(429, 'suggest_limit');
         throw limitError;
       }
+      // As já mostradas, da mais antiga à mais nova: ficam as mais recentes (as últimas rodadas).
       const exclude = Array.isArray(body.exclude)
-        ? body.exclude.filter((e): e is string => typeof e === 'string').map((e) => e.trim().slice(0, 80)).filter(Boolean).slice(0, 12)
+        ? body.exclude.filter((e): e is string => typeof e === 'string').map((e) => e.trim().slice(0, 80)).filter(Boolean).slice(-20)
         : [];
       const { value: ideas, provider } = await generate(
         { system: suggestSystemPrompt(kind), user: suggestPrompt({ kind, idea, exclude }), schema: SUGGEST_SCHEMA },

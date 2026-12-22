@@ -1,16 +1,15 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import {
   createContext,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
 } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   PanResponder,
@@ -19,6 +18,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ViewInstance,
 } from "react-native";
 import {
   prefersReducedMotion,
@@ -30,16 +30,13 @@ import { classifyDishInput, MAX_ADJUSTMENT, type DishInput } from "@/lib/aiInput
 import { PLATFORM_LABEL, parseSource } from "@/lib/source";
 import type { RecipeKind } from "@/lib/types";
 import { KIND } from "./RecipeKind";
+import { useSheetScroll } from "./Sheet";
 import { colors, fonts, radius, spacing } from "./theme";
-import { Chip, Field, Input, styles } from "./ui";
+import { Button, Chip, Field, Input, styles } from "./ui";
 
 // Perguntas guiadas do "Com IA", dentro da folha de /recipe/import.
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
-/** Ícone do Ionicons ou, quando ele não tem um que sirva, do MaterialCommunityIcons. */
-type CardIcon =
-  | IconName
-  | { mci: ComponentProps<typeof MaterialCommunityIcons>["name"] };
 
 /** Por onde a pessoa começa (escolhido no "+"): uma receita específica ("dish") ou ideias ("suggest"). */
 export type Goal = "dish" | "suggest";
@@ -122,35 +119,6 @@ export function WizardTint({
     [k],
   );
   return <TintContext.Provider value={value}>{children}</TintContext.Provider>;
-}
-
-// --- Peças comuns ---
-
-/** Pergunta da etapa, com a explicação curta embaixo. */
-export function Question({ title, hint }: { title: string; hint?: string }) {
-  return (
-    <View style={{ gap: spacing.xs }}>
-      <Text style={s.question}>{title}</Text>
-      {!!hint && <Text style={styles.muted}>{hint}</Text>}
-    </View>
-  );
-}
-
-/** Desenha um CardIcon (Ionicons ou MaterialCommunityIcons). */
-function CardIconView({
-  icon,
-  size,
-  color,
-}: {
-  icon: CardIcon;
-  size: number;
-  color: string;
-}) {
-  return typeof icon === "string" ? (
-    <Ionicons name={icon} size={size} color={color} />
-  ) : (
-    <MaterialCommunityIcons name={icon.mci} size={size} color={color} />
-  );
 }
 
 // --- Movimento (leve; parado com "Reduzir movimento" do sistema) ---
@@ -243,38 +211,61 @@ function usePressScale() {
   return { scale: value, onPressIn: () => to(0.97), onPressOut: () => to(1) };
 }
 
-/** Card de opção grande (ícone, título, explicação). */
-export function ChoiceCard({
-  icon,
-  title,
-  text,
-  selected,
-  onPress,
-  right,
+/** Tempo aproximado de uma ideia: "~40 min", "~1 h", "~1 h 30 min". */
+function approxTime(minutes: number): string {
+  if (minutes < 60) return `~${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `~${h} h ${m} min` : `~${h} h`;
+}
+
+/** Duração do animateNextLayout (o card terminando de abrir), antes de rolar até ele. */
+const LAYOUT_MS = 320;
+
+/**
+ * Ideia num card que expande: fechado, só o nome e o tempo (os preparos com o nome do tipo);
+ * tocando, abre a descrição e o botão de gerar (`children`). Aberto perto do rodapé, a folha
+ * rola até ele caber inteiro.
+ */
+function IdeaCard({
+  idea,
+  expanded,
+  onToggle,
   order,
   children,
 }: {
-  icon: CardIcon;
-  title: string;
-  text: string;
-  selected?: boolean;
-  onPress: () => void;
-  right?: ReactNode;
-  /** Posição na entrada em cascata (sem ela, o card não anima ao aparecer). */
-  order?: number;
-  /** Conteúdo extra quando selecionado (ex.: campo para digitar). */
-  children?: ReactNode;
+  idea: RecipeIdea;
+  expanded: boolean;
+  onToggle: () => void;
+  /** Posição na entrada em cascata. */
+  order: number;
+  children: ReactNode;
 }) {
   const tint = useTint();
   // Espera a folha (ou a troca de tela) assentar, para a cascata ficar visível.
   const enter = useEntrance(order, { wait: 160 });
   const press = usePressScale();
-  const pop = usePop(selected);
+  const pop = usePop(expanded);
+  const reveal = useSheetScroll()?.reveal;
+  const ref = useRef<ViewInstance>(null);
+  const kind = idea.kind ?? "RECIPE";
+  const meta = `${kind === "PREP" ? `${KIND.PREP.label} · ` : ""}${approxTime(idea.minutes)}`;
+
+  useEffect(() => {
+    if (!expanded || !reveal) return;
+    const timer = setTimeout(
+      () => ref.current && reveal(ref.current),
+      prefersReducedMotion() ? 0 : LAYOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [expanded, reveal]);
+
   return (
     <Animated.View
+      ref={ref}
       style={[
         s.choice,
-        selected && {
+        expanded && {
           borderColor: tint.color,
           backgroundColor: tint.background,
         },
@@ -289,45 +280,43 @@ export function ChoiceCard({
       ]}
     >
       <Pressable
-        onPress={onPress}
+        onPress={onToggle}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         accessibilityRole="button"
-        accessibilityState={{ selected }}
-        accessibilityLabel={`${title}. ${text}`}
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${idea.name}. ${meta}`}
         style={s.choiceHead}
       >
         <Animated.View
           style={[
             s.choiceIcon,
             { backgroundColor: tint.background },
-            selected && { backgroundColor: tint.color },
+            expanded && { backgroundColor: tint.color },
             { transform: [{ scale: pop }] },
           ]}
         >
-          <CardIconView
-            icon={icon}
-            size={22}
-            color={selected ? colors.onPrimary : tint.color}
+          <Ionicons
+            name={KIND[kind].icon}
+            size={20}
+            color={expanded ? colors.onPrimary : tint.color}
           />
         </Animated.View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={s.choiceTitle}>{title}</Text>
-          <Text style={s.choiceText}>{text}</Text>
+          <Text style={s.choiceTitle}>{idea.name}</Text>
+          <Text style={s.choiceMeta}>{meta}</Text>
         </View>
-        {/* Selecionado fica sem ícone (a cor do card já mostra); o espaço continua para o texto não mudar de lugar. */}
-        {right ??
-          (selected ? (
-            <View style={{ width: 20 }} />
-          ) : (
-            <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-          ))}
+        <Ionicons
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={20}
+          color={expanded ? tint.color : colors.muted}
+        />
       </Pressable>
-      {selected && children ? (
+      {expanded && (
         <Rise>
-          <View style={{ paddingTop: spacing.sm }}>{children}</View>
+          <View style={s.ideaBody}>{children}</View>
         </Rise>
-      ) : null}
+      )}
     </Animated.View>
   );
 }
@@ -829,87 +818,130 @@ export function AdjustField({
 }
 
 /**
- * As 3 ideias. Cada uma vem com o tipo que a IA escolheu: os preparos aparecem com o ícone
- * e o nome do tipo (a receita gerada sai desse tipo, e dá para trocar no resumo).
+ * As ideias (a pergunta "Escolha uma ideia" fica no topo da folha). Cada uma vem com o tipo que a IA
+ * escolheu: os preparos aparecem com o ícone e o nome do tipo (a receita gerada sai desse tipo, e dá
+ * para trocar no resumo). Tocar numa ideia abre a descrição e o botão de gerar; uma aberta por vez.
  */
 export function IdeasStep({
   ideas,
   loading,
-  selected,
+  expanded,
   generating,
-  onSelect,
-  adjustment,
-  onAdjustment,
+  onToggle,
+  onGenerate,
+  quotaNote,
+  outOfQuota,
 }: {
   ideas: RecipeIdea[];
   loading: boolean;
-  /** Nome da ideia escolhida (a geração só começa no botão do rodapé). */
-  selected: string | null;
-  /** Gerando a ideia escolhida (mostra o carregando no card). */
+  /** Nome da ideia aberta. */
+  expanded: string | null;
+  /** Gerando a ideia aberta (o botão dela mostra o carregando). */
   generating: boolean;
-  onSelect: (idea: RecipeIdea) => void;
-  /** "Quer ajustar algo?": vai junto no "Gerar novas ideias" (e na receita da ideia escolhida). */
+  onToggle: (idea: RecipeIdea) => void;
+  onGenerate: (idea: RecipeIdea) => void;
+  /** Usos restantes do mês, embaixo do "Gerar receita" (a receita gasta a cota; as ideias não). */
+  quotaNote: string | null;
+  outOfQuota: boolean;
+}) {
+  const tint = useTint();
+  if (loading && !ideas.length) {
+    return (
+      <View
+        style={[
+          styles.card,
+          styles.row,
+          {
+            gap: spacing.md,
+            justifyContent: "center",
+            paddingVertical: spacing.xl,
+          },
+        ]}
+      >
+        <Thinking color={tint.color} />
+        <Text style={styles.muted}>Pensando em ideias...</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {ideas.map((idea, i) => {
+        const open = expanded === idea.name;
+        const kind = KIND[idea.kind ?? "RECIPE"];
+        return (
+          <IdeaCard
+            key={idea.name}
+            idea={idea}
+            expanded={open}
+            onToggle={() => !generating && onToggle(idea)}
+            order={i}
+          >
+            <Text style={s.ideaDescription}>{idea.description}</Text>
+            <Button
+              tint={tint.color}
+              title={generating && open ? `Montando ${kind.the}...` : `Gerar ${kind.noun}`}
+              icon="sparkles"
+              loading={generating && open}
+              subtitle={quotaNote}
+              disabled={loading || outOfQuota}
+              onPress={() => onGenerate(idea)}
+            />
+          </IdeaCard>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Rodapé das ideias: "Quer ajustar algo?" logo acima de "Gerar novas ideias". O ajuste vai nas
+ * próximas ideias e na receita da ideia escolhida. Com o teclado aberto o botão fica embaixo dele:
+ * o "enviar" do teclado já pede as novas ideias.
+ */
+export function IdeasFooter({
+  adjustment,
+  onAdjustment,
+  onMore,
+  loading,
+  disabled,
+}: {
   adjustment: string;
   onAdjustment: (v: string) => void;
+  onMore: () => void;
+  /** Pedindo as novas ideias. */
+  loading: boolean;
+  /** Gerando a receita ou sem cota. */
+  disabled: boolean;
 }) {
   const tint = useTint();
   return (
-    <>
-      <Question
-        title="Escolha uma ideia"
-        hint="Escolha uma e a IA monta a receita completa."
+    <View style={{ gap: spacing.xs }}>
+      <Input
+        value={adjustment}
+        onChangeText={onAdjustment}
+        placeholder="Quer ajustar algo? Ex.: sem carne"
+        accessibilityLabel="Quer ajustar algo? (opcional)"
+        maxLength={MAX_ADJUSTMENT}
+        editable={!loading && !disabled}
+        returnKeyType="send"
+        onSubmitEditing={() => {
+          if (adjustment.trim() && !loading && !disabled) onMore();
+        }}
       />
-      {loading && !ideas.length ? (
-        <View
-          style={[
-            styles.card,
-            styles.row,
-            {
-              gap: spacing.md,
-              justifyContent: "center",
-              paddingVertical: spacing.xl,
-            },
-          ]}
-        >
-          <Thinking color={tint.color} />
-          <Text style={styles.muted}>Pensando em ideias...</Text>
-        </View>
-      ) : (
-        ideas.map((idea, i) => (
-          <ChoiceCard
-            key={idea.name}
-            icon={KIND[idea.kind ?? "RECIPE"].icon}
-            title={idea.name}
-            text={`${idea.kind === "PREP" ? `${KIND.PREP.label} · ` : ""}${idea.description} · ~${idea.minutes} min`}
-            selected={selected === idea.name}
-            onPress={() => !generating && onSelect(idea)}
-            order={i}
-            right={
-              generating && selected === idea.name ? (
-                <ActivityIndicator color={tint.color} />
-              ) : undefined
-            }
-          />
-        ))
-      )}
-      {ideas.length > 0 && (
-        <AdjustField
-          value={adjustment}
-          onChange={onAdjustment}
-          placeholder="Ex.: sem carne, algo mais rápido"
-          editable={!generating && !loading}
-        />
-      )}
-    </>
+      <Button
+        tint={tint.color}
+        title="Gerar novas ideias"
+        icon="refresh"
+        variant="ghost"
+        loading={loading}
+        disabled={disabled}
+        onPress={onMore}
+      />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  question: {
-    fontFamily: fonts.serifSemiBold,
-    fontSize: 20,
-    color: colors.text,
-  },
   choice: {
     padding: spacing.md,
     borderRadius: radius.md,
@@ -919,8 +951,8 @@ const s = StyleSheet.create({
   },
   choiceHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   choiceIcon: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
@@ -928,10 +960,14 @@ const s = StyleSheet.create({
   },
   choiceTitle: {
     fontFamily: fonts.serifSemiBold,
-    fontSize: 17,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.text,
   },
-  choiceText: { fontSize: 13, lineHeight: 18, color: colors.muted },
+  choiceMeta: { fontSize: 13, lineHeight: 18, color: colors.muted },
+  // Card aberto: descrição e botão de gerar, alinhados com o card inteiro.
+  ideaBody: { paddingTop: spacing.md, gap: spacing.md },
+  ideaDescription: { fontSize: 14, lineHeight: 20, color: colors.text },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   // Escala (Dificuldade, Orçamento): área de toque alta, trilho fino no meio.
   scale: { height: SCALE_HEIGHT, justifyContent: "center" },

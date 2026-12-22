@@ -3,10 +3,11 @@ import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   DetailsStep,
   detailsQuestion,
+  IdeasFooter,
   IdeasStep,
   MAX_NOTES,
   stepsFor,
@@ -14,6 +15,7 @@ import {
   type Goal,
 } from "@/components/AiWizard";
 import { AiLoading } from "@/components/AiLoading";
+import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { KIND } from "@/components/RecipeKind";
 import { Sheet, useSheet } from "@/components/Sheet";
 import { colors, fonts, radius, spacing } from "@/components/theme";
@@ -45,6 +47,7 @@ import {
 import { UserFacingError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { setImportDraft } from "@/lib/importDraft";
+import { animateNextLayout } from "@/lib/layoutAnimation";
 import { groupByCategory, MAX_AI_PREPS, pantryForAi } from "@/lib/pantry";
 import { requestPreps, toImportDraft, type AiRecipe } from "@/lib/recipeImport";
 import { askLocationOnce, useUf } from "@/lib/uf";
@@ -187,8 +190,6 @@ function IdeaWizard({ goal }: { goal: Goal }) {
   const steps = stepsFor(goal);
   const step = steps[index] ?? "details";
   const busy = generating || suggesting;
-  // Ideia escolhida já tem tipo; sem ela (receita específica), a IA decide.
-  const chosenKind: RecipeKind = chosenIdea?.kind ?? "RECIPE";
 
   const go = (next: number) => {
     if (busy || next === index) return;
@@ -274,15 +275,17 @@ function IdeaWizard({ goal }: { goal: Goal }) {
     }
   };
 
-  // Tempo, dificuldade, orçamento e ideias: escolher só marca; quem avança é o botão do rodapé.
+  // Tempo, dificuldade e orçamento: escolher só marca; quem avança é o botão do rodapé.
   // (As escalas de dificuldade e orçamento já vibram sozinhas.)
   const chooseTime = (t: AiTime | null) => {
     setTime(t);
     haptic.tap();
   };
 
-  const chooseIdea = (idea: RecipeIdea) => {
-    setChosenIdea(idea);
+  // Ideias: tocar abre o card (descrição e "Gerar receita"); tocar de novo fecha. Uma aberta por vez.
+  const toggleIdea = (idea: RecipeIdea) => {
+    animateNextLayout();
+    setChosenIdea((current) => (current?.name === idea.name ? null : idea));
     haptic.tap();
   };
 
@@ -300,17 +303,47 @@ function IdeaWizard({ goal }: { goal: Goal }) {
     void loadIdeas(false);
   };
 
-  const generateIdea = () =>
-    chosenIdea &&
-    generate(
+  const generateIdea = (idea: RecipeIdea) => {
+    setChosenIdea(idea);
+    return generate(
       {
         mode: "idea",
-        idea: options(
-          `${chosenIdea.name} (${chosenIdea.description})`.slice(0, 200),
-        ),
+        idea: options(`${idea.name} (${idea.description})`.slice(0, 200)),
       },
-      chosenIdea.kind ?? "AUTO",
+      idea.kind ?? "AUTO",
     );
+  };
+
+  // Fechar com ideias na tela (arrastar para baixo, tocar fora) descarta as ideias: pergunta antes.
+  const [discardAsk, setDiscardAsk] = useState<ConfirmOptions | null>(null);
+  const requestClose = () => {
+    if (step !== "ideas" || !ideas.length) return sheet.dismiss();
+    // Arrastada para fechar, a folha ficou no meio do caminho: volta para cima enquanto pergunta.
+    sheet.settle();
+    haptic.warning();
+    setDiscardAsk({
+      title: "Descartar as ideias?",
+      message: "Se sair agora, as ideias sugeridas serão perdidas.",
+      confirmText: "Descartar",
+      cancelText: "Cancelar",
+      destructive: true,
+      // Só depois que o diálogo sai: fecha a folha (e a tela) onde ele está.
+      afterConfirm: sheet.dismiss,
+    });
+  };
+
+  // Voltar do Android nas ideias: volta para as perguntas, como a seta do cabeçalho (sem isso, a tela
+  // fecharia de uma vez, sem a folha descer e sem perguntar). Carregando, não faz nada; com o diálogo
+  // aberto, quem recebe o voltar é ele (Modal). Registrado a cada render: `back` e `busy` mudam.
+  const onIdeas = step === "ideas";
+  useEffect(() => {
+    if (!onIdeas) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!busy) back();
+      return true;
+    });
+    return () => sub.remove();
+  });
 
   const footer = data.isGuest
     ? null
@@ -340,54 +373,50 @@ function IdeaWizard({ goal }: { goal: Goal }) {
               />
             );
           case "ideas":
-            return (
-              <View style={{ gap: spacing.sm }}>
-                {ideas.length > 0 && (
-                  <Button
-                    tint={KIND[LOOK].color}
-                    title={
-                      generating
-                        ? `Montando ${KIND[chosenKind].the}...`
-                        : `Gerar ${KIND[chosenKind].noun}`
-                    }
-                    icon="sparkles"
-                    loading={generating}
-                    subtitle={quota.note}
-                    disabled={!chosenIdea || suggesting || quota.outOfQuota}
-                    onPress={generateIdea}
-                  />
-                )}
-                <Button
-                  tint={KIND[LOOK].color}
-                  title={ideas.length ? "Gerar novas ideias" : "Tentar de novo"}
-                  icon="refresh"
-                  variant={ideas.length ? "ghost" : "secondary"}
+            // "Gerar receita" fica dentro do card aberto; aqui, o ajuste e as novas ideias.
+            return ideas.length ? (
+              <WizardTint kind={LOOK}>
+                <IdeasFooter
+                  adjustment={adjustment}
+                  onAdjustment={setAdjustment}
+                  onMore={() => loadIdeas(true)}
                   loading={suggesting}
                   disabled={generating || quota.outOfQuota}
-                  onPress={() => loadIdeas(ideas.length > 0)}
                 />
-              </View>
+              </WizardTint>
+            ) : (
+              <Button
+                tint={KIND[LOOK].color}
+                title="Tentar de novo"
+                icon="refresh"
+                variant="secondary"
+                loading={suggesting}
+                disabled={generating || quota.outOfQuota}
+                onPress={() => loadIdeas(false)}
+              />
             );
         }
       })();
 
-  // Na tela única, a pergunta do campo de texto vai para o topo, ao lado do voltar.
-  const question =
-    step === "details" ? detailsQuestion(suggest ? "suggest" : "dish") : null;
+  // A pergunta de cada etapa vai para o topo, ao lado do voltar: o campo de texto (tela única) ou as ideias.
+  const title =
+    step === "details"
+      ? detailsQuestion(suggest ? "suggest" : "dish").title
+      : "Escolha uma ideia";
 
   return (
     <>
       <Sheet
         anim={sheet.anim}
         kind={LOOK}
-        title={question?.title ?? "Criar com IA"}
+        title={title}
         // Símbolo de IA (o mesmo do botão "Com IA"), na cor do tipo.
         icon="sparkles"
         animateIcon
         iconTwinkle
         // Sem o X: fecha deslizando a folha para baixo (ou tocando fora).
         closeButton={false}
-        onClose={sheet.dismiss}
+        onClose={requestClose}
         onBack={index > 0 && !busy ? back : undefined}
         swipeToClose={!busy}
         step={index}
@@ -425,11 +454,12 @@ function IdeaWizard({ goal }: { goal: Goal }) {
               <IdeasStep
                 ideas={ideas}
                 loading={suggesting}
-                selected={chosenIdea?.name ?? null}
+                expanded={chosenIdea?.name ?? null}
                 generating={generating}
-                onSelect={chooseIdea}
-                adjustment={adjustment}
-                onAdjustment={setAdjustment}
+                onToggle={toggleIdea}
+                onGenerate={generateIdea}
+                quotaNote={quota.note}
+                outOfQuota={quota.outOfQuota}
               />
             )}
           </WizardTint>
@@ -441,6 +471,7 @@ function IdeaWizard({ goal }: { goal: Goal }) {
         kind={suggesting ? null : chosenIdea?.kind ?? null}
         variant={suggesting ? "ideas" : "create"}
       />
+      <ConfirmDialog options={discardAsk} onClose={() => setDiscardAsk(null)} />
     </>
   );
 }

@@ -482,6 +482,9 @@ export function foldEggParts(recipe: AiRecipe, catalogNames: string[]): AiRecipe
 
 export type RecipeIdea = { name: string; description: string; minutes: number; kind: Kind };
 
+/** Quantas ideias cada pedido traz. */
+export const IDEAS_COUNT = 5;
+
 export const SUGGEST_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -489,7 +492,7 @@ export const SUGGEST_SCHEMA = {
   properties: {
     ideas: {
       type: 'array',
-      description: 'Exatamente 3 sugestões diferentes entre si.',
+      description: `Exatamente ${IDEAS_COUNT} sugestões diferentes entre si.`,
       items: {
         type: 'object',
         additionalProperties: false,
@@ -507,12 +510,11 @@ export const SUGGEST_SCHEMA = {
 
 export function suggestSystemPrompt(kind: RequestKind): string {
   const what = {
-    PREP: 'Sugira exatamente 3 preparos base realistas e diferentes entre si (ex.: um molho, uma massa, um caldo ou um tempero), feitos para usar dentro de outras receitas, que façam sentido com as respostas. Nunca sugira pratos completos. Use kind=PREP.',
-    RECIPE:
-      'Sugira exatamente 3 pratos realistas, diferentes entre si (ex.: um prato principal, uma opção leve, algo diferente), que façam sentido com as respostas. Use kind=RECIPE.',
+    PREP: `Sugira exatamente ${IDEAS_COUNT} preparos base realistas e diferentes entre si (ex.: molhos, massas, caldos ou temperos), feitos para usar dentro de outras receitas, que façam sentido com as respostas. Nunca sugira pratos completos. Use kind=PREP.`,
+    RECIPE: `Sugira exatamente ${IDEAS_COUNT} pratos realistas, diferentes entre si (ex.: pratos principais, uma opção leve, algo diferente do comum), que façam sentido com as respostas. Use kind=RECIPE.`,
     AUTO: [
-      'Sugira exatamente 3 ideias realistas, diferentes entre si, que façam sentido com as respostas.',
-      'Normalmente são pratos completos (kind=RECIPE: um prato principal, uma opção leve, algo diferente).',
+      `Sugira exatamente ${IDEAS_COUNT} ideias realistas, diferentes entre si, que façam sentido com as respostas.`,
+      'Normalmente são pratos completos (kind=RECIPE: pratos principais, uma opção leve, algo diferente do comum).',
       'Sugira preparos base (molho, pasta, caldo, massa base, tempero, feitos para usar dentro de outras receitas) só quando a pessoa pedir algo assim.',
     ].join(' '),
   }[kind];
@@ -527,7 +529,7 @@ export function suggestSystemPrompt(kind: RequestKind): string {
 
 export function suggestPrompt(input: { kind: RequestKind; idea: IdeaOptions; exclude: string[] }): string {
   return [
-    `Sugira 3 ideias de ${whatOf(input.kind)} com base nas respostas abaixo.`,
+    `Sugira ${IDEAS_COUNT} ideias de ${whatOf(input.kind)} com base nas respostas abaixo.`,
     input.idea.dish ? `O QUE A PESSOA QUER: ${input.idea.dish}` : '',
     ...contextBlocks(input.idea, input.kind),
     input.exclude.length ? `NÃO repita estas ideias já mostradas: ${input.exclude.join('; ')}.` : '',
@@ -547,7 +549,7 @@ export function sanitizeIdeas(raw: unknown): RecipeIdea[] | null {
       kind: toKind(i.kind),
     }))
     .filter((i) => i.name)
-    .slice(0, 3);
+    .slice(0, IDEAS_COUNT);
   return ideas.length ? ideas : null;
 }
 
